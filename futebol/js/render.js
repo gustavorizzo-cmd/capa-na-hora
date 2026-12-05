@@ -70,7 +70,6 @@
         const r = m.ref, s = r3d.project(r.x, r.y, 32);
         if (s.ok) { this.sLabel(c, s.x, s.y - 10, 'VOCÊ', '#f9e79f'); this.sBar(c, s.x - 22, s.y - 4, 44, r.stamina, '#58d68d', 4); }
       }
-      if (m.weather === 'chuva') this.drawRain(c, W, H, dt);
       this.hud(c, m, W, H);
     }
     sLabel(c, x, y, t, col) {

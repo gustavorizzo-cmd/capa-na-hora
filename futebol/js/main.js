@@ -32,10 +32,18 @@
   };
 
   // 3D (Three.js) com HUD 2D por cima; cai para 2D se não houver WebGL
+  G.gfxName = function () {
+    const g = UI.opt.gfx || 'auto';
+    if (g !== 'auto') return g;
+    const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+    return coarse ? 'medio' : 'alto';
+  };
+  G.applyGfx = function () { if (G.r3d && G.r3d.ok) G.r3d.setQuality(G.gfxName()); };
   G.use3d = function () { return UI.opt.view !== '2d' && G.r3d && G.r3d.ok; };
   G.draw = function (m, dt, noHud) {
     const on = G.use3d();
     document.querySelector('#game3d').style.display = on ? 'block' : 'none';
+    document.querySelector('#vig').style.display = on ? 'block' : 'none';
     if (on) { G.r3d.touch = G.renderer.touch; G.r3d.draw(m, dt); G.renderer.drawOverlay(m, dt, G.r3d, noHud); }
     else G.renderer.draw(m, dt, noHud);
   };
@@ -71,7 +79,7 @@
 
   window.addEventListener('load', () => {
     G.renderer = new CN.Renderer(document.querySelector('#game'));
-    try { G.r3d = new CN.Renderer3D(document.querySelector('#game3d')); } catch (e) { G.r3d = null; }
+    try { G.r3d = new CN.Renderer3D(document.querySelector('#game3d'), G.gfxName()); } catch (e) { G.r3d = null; }
     G.input = new CN.Input();
     G.input.bindTouch(document.querySelector('#hud'));
     window.addEventListener('resize', () => { G.renderer.resize(); if (G.r3d) G.r3d.resize(); });

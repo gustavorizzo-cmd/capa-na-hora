@@ -2,6 +2,7 @@
 html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1b24; color: #eaf2f8; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif; touch-action: none; -webkit-user-select: none; user-select: none; }
 canvas#game { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
 canvas#game3d { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+#vig { position: fixed; inset: 0; pointer-events: none; display: none; background: radial-gradient(ellipse at 50% 45%, rgba(0,0,0,0) 58%, rgba(0,0,0,0.32) 100%); }
 
 /* ---------- telas ---------- */
 #ui { position: fixed; inset: 0; display: none; overflow-y: auto; padding: 18px 12px 40px; touch-action: pan-y; z-index: 20; }

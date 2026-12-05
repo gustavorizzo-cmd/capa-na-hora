@@ -274,6 +274,7 @@
       if (this.state === 'restart') { this.state = 'play'; this.rs = null; }
       b.owner = null; b.vx = vx; b.vy = vy; b.vz = vz; b.spin = spin || 0; b.z = Math.max(b.z, vz > 0 ? 0.5 : 0);
       b.last = p; p.kickCd = 0.3; p.charge = null; b.shot = null; b.pass = null;
+      this.kickSeq = (this.kickSeq || 0) + 1; this.kicker = p; // usado só pela animação 3D
       this.pkMode = wasRestart === 'penalty';
       if (kind === 'shot') {
         b.shot = { p, id: ++this.shotSeq, tried: new Set() };

@@ -2,6 +2,12 @@
 
 Jogo de futebol em 3D, com câmera de TV, que roda no navegador (computador ou celular) sem instalar nada.
 Em *Opções → Visual* dá para trocar para o modo 2D clássico, com visão de cima. Se o aparelho não tiver WebGL, o jogo usa o 2D sozinho.
+
+Cada partida acontece num horário diferente (tarde de sol, fim de tarde ou noite com refletores), e com chuva o céu fecha.
+O estádio tem dois anéis de arquibancada com torcida que pula no gol, placas de LED, telão com o placar e bancos de reservas.
+Os uniformes variam de clube para clube (liso, listrado, faixa, diagonal ou meio a meio), com nome e número nas costas.
+No gol, a rede balança, cai confete e a câmera desce para a comemoração. No pênalti, a câmera fica atrás do batedor.
+Em *Opções → Gráficos 3D* dá para escolher Alto, Médio ou Baixo. No automático, o celular usa o Médio.
 Para jogar, abra `futebol/index.html` direto no navegador ou publique a pasta (por exemplo, no GitHub Pages).
 
 Clubes, jogadores e árbitros são todos fictícios.
