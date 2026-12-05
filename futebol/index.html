@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0d1b24">
+<title>Capa na Hora — Futebol</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud">
+  <button id="btnPause" class="hbtn" title="Pausa">❚❚</button>
+  <div id="cardBar"></div>
+  <div id="joy"><div id="knob"></div></div>
+  <div id="btns">
+    <button data-btn="swit" class="b-swit">TROCAR</button>
+    <button data-btn="hora" class="b-hora">⚡</button>
+    <button data-btn="sprint" class="b-sprint">CORRE</button>
+    <button data-btn="pass" class="b-pass">PASSE</button>
+    <button data-btn="shoot" class="b-shoot">CHUTE</button>
+  </div>
+</div>
+
+<div id="rotate"><div>📱↻<p>Gire o celular para jogar na horizontal.</p><button id="rotateOk">Jogar assim mesmo</button></div></div>
+<div id="refPanel"></div>
+<div id="ui"></div>
+
+<script src="js/util.js"></script>
+<script src="js/data.js"></script>
+<script src="js/ai.js"></script>
+<script src="js/match.js"></script>
+<script src="js/render.js"></script>
+<script src="js/input.js"></script>
+<script src="js/career.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
