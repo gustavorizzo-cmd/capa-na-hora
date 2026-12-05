@@ -1,6 +1,7 @@
 # Capa na Hora — Futebol
 
-Jogo de futebol 2D com visão de cima, que roda no navegador (computador ou celular) sem instalar nada.
+Jogo de futebol em 3D, com câmera de TV, que roda no navegador (computador ou celular) sem instalar nada.
+Em *Opções → Visual* dá para trocar para o modo 2D clássico, com visão de cima. Se o aparelho não tiver WebGL, o jogo usa o 2D sozinho.
 Para jogar, abra `futebol/index.html` direto no navegador ou publique a pasta (por exemplo, no GitHub Pages).
 
 Clubes, jogadores e árbitros são todos fictícios.
@@ -56,7 +57,9 @@ Tudo em JavaScript puro, sem build. Os scripts são carregados em ordem pelo `in
 - `js/data.js`: campo, clubes, nomes, formações, cartas, clima e árbitros.
 - `js/match.js`: motor da partida (física da bola, posse, chutes, passes, faltas, impedimento, árbitro, regras).
 - `js/ai.js`: IA dos jogadores, do goleiro e do técnico (cartas e Hora H).
-- `js/render.js`: desenho em Canvas e HUD.
+- `js/render3d.js`: estádio, jogadores animados, bola e câmera em 3D (Three.js).
+- `js/render.js`: visão 2D clássica, HUD e textos sobre a cena 3D.
+- `js/vendor/three.min.js`: Three.js r149 (licença MIT), incluído no projeto para funcionar sem internet.
 - `js/input.js`: teclado, toque, gamepad e sons sintetizados.
 - `js/career.js`: liga, simulação, evolução dos jogadores e salvamento (`localStorage`).
 - `js/ui.js`: menus e telas das carreiras.

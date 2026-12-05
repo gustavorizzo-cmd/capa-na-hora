@@ -5,7 +5,7 @@
   const esc = U.esc;
   const UI = (CN.UI = { acts: {} });
 
-  UI.opt = Object.assign({ halfLen: 150, difficulty: 'normal', sound: true, touch: 'auto' }, C.load('opt') || {});
+  UI.opt = Object.assign({ halfLen: 150, difficulty: 'normal', sound: true, touch: 'auto', view: '3d' }, C.load('opt') || {});
   UI.saveOpt = () => C.save('opt', UI.opt);
 
   UI.init = function () {
@@ -89,11 +89,13 @@
     const o = UI.opt;
     const sel = (name, arr, cur) => `<select data-chg="${name}">${arr.map(([v, l]) => `<option value="${v}"${String(v) === String(cur) ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
     UI.screen(`<h2>Opções</h2>
+      <label class="field">Visual ${sel('view', [['3d', '3D (estádio)'], ['2d', '2D clássico (visão de cima)']], o.view)}</label>
       <label class="field">Duração da partida ${sel('half', [[90, '3 min'], [150, '5 min'], [240, '8 min'], [360, '12 min']], o.halfLen)}</label>
       <label class="field">Dificuldade ${sel('diff', [['facil', 'Fácil'], ['normal', 'Normal'], ['dificil', 'Difícil']], o.difficulty)}</label>
       <label class="field">Som ${sel('sound', [['1', 'Ligado'], ['0', 'Desligado']], o.sound ? '1' : '0')}</label>
       <label class="field">Controles de toque ${sel('touch', [['auto', 'Automático'], ['on', 'Sempre'], ['off', 'Nunca']], o.touch)}</label>
       <div class="menu"><button class="btn" data-act="back">Voltar</button></div>`, {
+      view: (v) => { o.view = v; UI.saveOpt(); },
       half: (v) => { o.halfLen = +v; UI.saveOpt(); },
       diff: (v) => { o.difficulty = v; UI.saveOpt(); },
       sound: (v) => { o.sound = v === '1'; CN.Sfx.on = o.sound; UI.saveOpt(); },

@@ -40,6 +40,48 @@
       if (m.weather === 'chuva') this.drawRain(c, W, H, dt);
       if (!noHud) this.hud(c, m, W, H);
     }
+    // modo 3D: este canvas fica transparente por cima do WebGL, só com HUD e rótulos
+    drawOverlay(m, dt, r3d, noHud) {
+      const c = this.c, W = this.w, H = this.h, dpr = this.dpr;
+      c.setTransform(dpr, 0, 0, dpr, 0, 0);
+      c.clearRect(0, 0, W, H);
+      if (noHud) return;
+      const t = performance.now() / 1000;
+      for (const T of m.teams) for (const p of T.players) {
+        if (p.state === 'sent' || !m.isHumanCtrl(p)) continue;
+        const s = r3d.project(p.x, p.y, 40 + Math.sin(t * 5) * 1.5);
+        if (!s.ok) continue;
+        this.sLabel(c, s.x, s.y - 10, p.name, '#fff');
+        this.sBar(c, s.x - 22, s.y - 4, 44, p.stamina, p.stamina > 0.35 ? '#58d68d' : '#ec7063', 4);
+        if (p.charge) {
+          const v = Math.min(1, p.charge.t / (p.charge.k === 'shot' ? 0.9 : 1.0));
+          this.sBar(c, s.x - 30, s.y + 3, 60, v, p.charge.k === 'shot' ? (v > 0.85 ? '#e74c3c' : '#f5b041') : '#5dade2', 7);
+        }
+        if (p.callT > 0) this.sLabel(c, s.x + 34, s.y - 8, '🙋', '#fff');
+        if (p.yellow) { c.fillStyle = '#f4d03f'; c.fillRect(s.x + 26, s.y - 20, 7, 10); }
+      }
+      // cartões amarelos de todos (pequeno indicador)
+      for (const T of m.teams) for (const p of T.players) {
+        if (p.state === 'sent' || !p.yellow || m.isHumanCtrl(p)) continue;
+        const s = r3d.project(p.x, p.y, 30);
+        if (s.ok) { c.fillStyle = '#f4d03f'; c.fillRect(s.x + 8, s.y - 6, 6, 9); }
+      }
+      if (m.ref.human) {
+        const r = m.ref, s = r3d.project(r.x, r.y, 32);
+        if (s.ok) { this.sLabel(c, s.x, s.y - 10, 'VOCÊ', '#f9e79f'); this.sBar(c, s.x - 22, s.y - 4, 44, r.stamina, '#58d68d', 4); }
+      }
+      if (m.weather === 'chuva') this.drawRain(c, W, H, dt);
+      this.hud(c, m, W, H);
+    }
+    sLabel(c, x, y, t, col) {
+      c.font = 'bold 13px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.lineWidth = 3.5; c.strokeStyle = 'rgba(0,0,0,0.75)'; c.strokeText(t, x, y);
+      c.fillStyle = col; c.fillText(t, x, y);
+    }
+    sBar(c, x, y, w, v, col, h) {
+      c.fillStyle = 'rgba(0,0,0,0.55)'; c.fillRect(x - 1, y - 1, w + 2, h + 2);
+      c.fillStyle = col; c.fillRect(x, y, w * U.clamp(v, 0, 1), h);
+    }
     pitch(c, m) {
       // arquibancada / pista
       c.fillStyle = '#2d6a35'; c.fillRect(-80, -70, FW + 160, FH + 140);
