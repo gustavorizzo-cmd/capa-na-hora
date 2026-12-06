@@ -84,6 +84,7 @@
     G.input.bindTouch(document.querySelector('#hud'));
     window.addEventListener('resize', () => { G.renderer.resize(); if (G.r3d) G.r3d.resize(); });
     CN.Sfx.on = UI.opt.sound;
+    UI.applyLeague();
     UI.init();
     UI.menu();
     requestAnimationFrame(loop);

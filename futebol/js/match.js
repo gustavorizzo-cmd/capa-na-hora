@@ -38,7 +38,7 @@
       // uniformes: visitante troca se as cores forem parecidas
       const h = this.teams[0], a = this.teams[1];
       h.kit = { shirt: h.club.c1, trim: h.club.c2 };
-      a.kit = U.colorDist(h.club.c1, a.club.c1) < 140 ? { shirt: a.club.c2, trim: a.club.c1 } : { shirt: a.club.c1, trim: a.club.c2 };
+      a.kit = U.colorDist(h.club.c1, a.club.c1) < 140 ? { shirt: a.club.c2, trim: a.club.c1, alt: true } : { shirt: a.club.c1, trim: a.club.c2 };
       h.kit.gk = GK_KITS[0]; a.kit.gk = GK_KITS[1];
       this.offside = null; this.lines = [0.5, 0.5];
       this.pendingRef = null; this.incident = null;
@@ -71,7 +71,7 @@
       const a = {};
       for (const k of D.ATTR) a[k] = U.clamp((pl.a[k] || 40) + lvl, 10, 99);
       const p = {
-        id: pl.id, name: pl.name, num: pl.num || i + 1, pos: pl.pos, role: slot[0], sx: slot[1], sy: slot[2], a, side: T.side,
+        id: pl.id, name: pl.name, num: pl.num || i + 1, pos: pl.pos, look: pl.look, uid: pl.uid, role: slot[0], sx: slot[1], sy: slot[2], a, side: T.side,
         x: 0, y: 0, vx: 0, vy: 0, fx: T.dir, fy: 0, mx: 0, my: 0, sprint: false, stamina: 1, state: 'ok', stT: 0,
         tackleCd: 0, kickCd: 0, think: Math.random() * 0.3, recvT: 0, yellow: 0, callT: 0, queued: null, charge: null,
         runT: 0, holdT: 0, dive: false, slideDone: false, assistBy: null,

@@ -10,12 +10,30 @@ No gol, a rede balança, cai confete e a câmera desce para a comemoração. No 
 Em *Opções → Gráficos 3D* dá para escolher Alto, Médio ou Baixo. No automático, o celular usa o Médio.
 Para jogar, abra `futebol/index.html` direto no navegador ou publique a pasta (por exemplo, no GitHub Pages).
 
-Clubes, jogadores e árbitros são todos fictícios.
+## Ligas
+
+Em *Opções → Liga* dá para escolher entre duas ligas:
+
+- **Brasileirão Série A 2026** (padrão): os 20 clubes, com as cores e o desenho reais das camisas,
+  e cerca de 30 jogadores reais por elenco, com nome, número, posição, idade e nacionalidade.
+  A força de cada time segue a tabela final de 2026, e a carreira tem 38 rodadas.
+- **Liga Capa na Hora**: 8 clubes e jogadores fictícios, com 14 rodadas.
+
+Os árbitros são fictícios nas duas ligas. Os elencos vêm da Wikipédia (dezembro de 2026).
+Os overalls são estimativas próprias, não números oficiais de nenhum jogo, e as idades e
+as posições detalhadas (lateral ou zagueiro, volante ou meia) são aproximadas.
+O jogo não usa escudos nem fotos.
+
+A aparência de cada jogador real começa sorteada. Para deixá-lo parecido com a pessoa, use o
+**Editor de jogadores** (no menu principal). Lá dá para mudar nome, número, posição, overall,
+idade, cor da pele, corte e cor do cabelo, barba e altura, vendo o boneco 3D girar.
+As edições ficam salvas no navegador, e o botão *Exportar* gera um texto para levar a outro aparelho
+(*Importar*). Uma carreira já começada guarda o elenco da data em que foi criada.
 
 ## Modos
 
 - **Partida Rápida**: escolha os times e jogue com um deles, apite o jogo ou só assista.
-- **Carreira de Técnico**: escolha um clube da Liga (8 clubes, 14 rodadas). Monte a escalação e a formação,
+- **Carreira de Técnico**: escolha um clube da liga. Monte a escalação e a formação,
   compre e venda jogadores e cuide do caixa e da confiança da diretoria, que define uma meta de posição.
   Cada jogo pode ser jogado (você controla o time) ou simulado.
 - **Carreira de Jogador**: crie um jogador de 18 anos num clube pequeno. Você controla só ele;
@@ -60,7 +78,8 @@ Controle de videogame também funciona: A passa, B chuta, RT/RB corre, LB troca,
 Tudo em JavaScript puro, sem build. Os scripts são carregados em ordem pelo `index.html`:
 
 - `js/util.js`: funções utilitárias.
-- `js/data.js`: campo, clubes, nomes, formações, cartas, clima e árbitros.
+- `js/data.js`: campo, liga fictícia, nomes, formações, cartas, clima, árbitros e edições do editor.
+- `js/data_br2026.js`: clubes e elencos do Brasileirão 2026.
 - `js/match.js`: motor da partida (física da bola, posse, chutes, passes, faltas, impedimento, árbitro, regras).
 - `js/ai.js`: IA dos jogadores, do goleiro e do técnico (cartas e Hora H).
 - `js/render3d.js`: estádio, jogadores animados, bola e câmera em 3D (Three.js).

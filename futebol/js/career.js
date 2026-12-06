@@ -8,6 +8,7 @@
     const clubs = {};
     for (const cl of D.CLUBS) {
       clubs[cl.id] = Object.assign({}, cl, { squad: D.makeSquad(cl), formation: U.pick(['4-4-2', '4-3-3', '4-2-3-1', '3-5-2']), budget: Math.round(((cl.base - 55) * 140000 + 600000) / 1000) * 1000 });
+      delete clubs[cl.id].players; // o elenco já está em squad
     }
     const w = { clubs, season: 1, league: null, free: [] };
     w.league = C.newLeague(Object.keys(clubs));
@@ -172,7 +173,7 @@
 
   // monta as opções de partida para o motor
   C.side = function (club, lineupObj, cards, human) {
-    return { club: { id: club.id, name: club.name, short: club.short, c1: club.c1, c2: club.c2 }, lineup: lineupObj.lineup, bench: lineupObj.bench, formation: lineupObj.formation, cards, human: !!human };
+    return { club: { id: club.id, name: club.name, short: club.short, c1: club.c1, c2: club.c2, style: club.style, shorts: club.shorts }, lineup: lineupObj.lineup, bench: lineupObj.bench, formation: lineupObj.formation, cards, human: !!human };
   };
   C.aiCards = function () { return U.shuffle(Object.keys(D.CARDS)).slice(0, 3); };
 

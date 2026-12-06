@@ -8,6 +8,22 @@
   const HAIR = ['#1b1b1b', '#3b2314', '#6b4423', '#1b1b1b', '#d4a017', '#1b1b1b', '#111111'];
   const BOOTS = ['#111111', '#111111', '#f4f6f7', '#e74c3c', '#f1c40f', '#1abc9c', '#2e86de', '#ff7f50'];
   const KIT_STYLES = ['liso', 'listras', 'faixa', 'diagonal', 'liso', 'meio'];
+  // visual do jogador (editável no Editor de jogadores)
+  const LOOK = {
+    SKIN: ['#ffdbac', '#f1c27d', '#e0ac69', '#c68642', '#a0673a', '#8d5524', '#5c3a21'],
+    HAIRC: ['#111111', '#3b2314', '#6b4423', '#a0522d', '#d4a017', '#e8d8a0', '#8a8a8a'],
+    HAIRC_NAMES: ['Preto', 'Castanho-escuro', 'Castanho', 'Ruivo', 'Loiro', 'Platinado', 'Grisalho'],
+    STYLES: ['Careca', 'Raspado', 'Curto', 'Topete', 'Black power', 'Comprido', 'Moicano'],
+    BEARDS: ['Sem barba', 'Barba curta', 'Barba cheia'],
+    HEIGHTS: [[0.94, 'Baixo'], [1, 'Médio'], [1.06, 'Alto']],
+  };
+  function hashKey(s) { let h = 7; s = String(s); for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return Math.abs(h); }
+  // visual padrão (sorteado de forma fixa pela chave do jogador)
+  LOOK.defaultFor = (key) => {
+    const h = hashKey(key);
+    return { skin: h % 7, hair: [2, 2, 4, 1, 3, 2, 1, 0, 5, 2][(h >> 5) % 10], hairColor: [0, 0, 0, 1, 1, 2, 0, 4][(h >> 9) % 8], beard: [0, 0, 0, 1, 1, 2][(h >> 13) % 6], h: 1 };
+  };
+  CN.Look = LOOK;
 
   // qualidade: resolução, sombras, densidade da torcida e textura do gramado
   const QUAL = {
@@ -625,13 +641,38 @@
       G.hand = new THREE.SphereGeometry(0.058, 8, 6); G.hand.translate(0, -0.27, 0);
       G.neck = new THREE.CylinderGeometry(0.058, 0.065, 0.12, 10);
       G.head = new THREE.SphereGeometry(0.122, 16, 12); G.head.scale(0.92, 1.08, 1);
+      // cabelos na ordem de LOOK.STYLES (0 = careca)
+      const short = new THREE.SphereGeometry(0.13, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.48); short.scale(0.95, 1.05, 1.05);
+      const quiff = new THREE.SphereGeometry(0.075, 12, 8); quiff.scale(1.25, 0.6, 1); quiff.translate(0, 0.115, 0.045);
+      const longBack = new THREE.BoxGeometry(0.22, 0.2, 0.07); longBack.translate(0, -0.06, -0.11);
+      const mohawk = new THREE.BoxGeometry(0.045, 0.07, 0.25); mohawk.translate(0, 0.125, -0.01);
+      const shaved = new THREE.SphereGeometry(0.127, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.38); shaved.scale(0.93, 1.09, 1.03);
       G.hair = [
-        new THREE.SphereGeometry(0.13, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.48), // curto
-        new THREE.SphereGeometry(0.168, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.62), // black power
-        new THREE.SphereGeometry(0.127, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.38), // raspado
-        new THREE.CylinderGeometry(0.11, 0.125, 0.1, 12), // topete
+        null,
+        [shaved], // raspado
+        [short], // curto
+        [short, quiff], // topete
+        [new THREE.SphereGeometry(0.168, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.62)], // black power
+        [short, longBack], // comprido
+        [mohawk], // moicano
       ];
-      G.hair[0].scale(0.95, 1.05, 1.05); G.hair[3].translate(0, 0.1, 0);
+      // barba: só queixo (curta) ou bochechas + queixo (cheia), sem cobrir olhos e nariz
+      G.beard = [null,
+        new THREE.SphereGeometry(0.127, 14, 6, Math.PI / 2 - 0.8, 1.6, Math.PI * 0.7, Math.PI * 0.24),
+        new THREE.SphereGeometry(0.128, 16, 8, Math.PI / 2 - 1.3, 2.6, Math.PI * 0.62, Math.PI * 0.33)];
+      G.beard[1].scale(0.93, 1.08, 1.02); G.beard[2].scale(0.95, 1.09, 1.04);
+      // olhos: duas esferas pequenas numa geometria só (1 draw call)
+      const eye = new THREE.SphereGeometry(0.017, 8, 6).toNonIndexed();
+      const ep = eye.attributes.position.array, en = eye.attributes.normal.array;
+      const pos = new Float32Array(ep.length * 2), nor = new Float32Array(en.length * 2);
+      for (let k = 0; k < 2; k++) for (let i = 0; i < ep.length; i += 3) {
+        const j = k * ep.length + i;
+        pos[j] = ep[i] + (k ? 0.042 : -0.042); pos[j + 1] = ep[i + 1] + 0.018; pos[j + 2] = ep[i + 2] * 0.6 + 0.108;
+        nor[j] = en[i]; nor[j + 1] = en[i + 1]; nor[j + 2] = en[i + 2];
+      }
+      G.eyes = new THREE.BufferGeometry();
+      G.eyes.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      G.eyes.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
       G.collar = new THREE.TorusGeometry(0.068, 0.018, 6, 14); G.collar.rotateX(Math.PI / 2);
       G.num = new THREE.PlaneGeometry(0.27, 0.33);
       G.shadow = new THREE.CircleGeometry(0.45, 18);
@@ -654,6 +695,7 @@
         c.fillStyle = trim;
         if (style === 'listras') for (let i = 0; i < 12; i += 2) c.fillRect((i * w) / 12, 0, w / 12, h);
         else if (style === 'faixa') c.fillRect(0, h * 0.3, w, h * 0.18);
+        else if (style === 'aros') for (let i = 1; i < 8; i += 2) c.fillRect(0, (i * h) / 8, w, h / 8);
         else if (style === 'diagonal') {
           c.beginPath(); c.moveTo(w * 0.72, 0); c.lineTo(w * 0.86, 0); c.lineTo(w * 1.18, h); c.lineTo(w * 1.04, h); c.fill();
           c.beginPath(); c.moveTo(-w * 0.28, 0); c.lineTo(-w * 0.14, 0); c.lineTo(w * 0.18, h); c.lineTo(w * 0.04, h); c.fill();
@@ -692,7 +734,14 @@
       add(G.shorts, this.mat(o.shorts, 0.8), 0, 0.89, 0);
       add(G.neck, skinM, 0, 1.6, 0);
       add(G.head, skinM, 0, 1.73, 0);
-      if (o.hairStyle >= 0) add(G.hair[o.hairStyle], this.mat(o.hair, 0.9), 0, o.hairStyle === 3 ? 1.71 : 1.735, o.hairStyle === 3 ? 0 : -0.008);
+      const hairM = this.mat(o.hair, 0.9);
+      for (const hg of G.hair[o.hairStyle] || []) add(hg, hairM, 0, 1.735, o.hairStyle === 6 || o.hairStyle === 1 ? 0 : -0.008);
+      add(G.eyes, this.mat('#1d1712', 0.4), 0, 1.73, 0);
+      if (G.beard[o.beard]) {
+        // barba curta = por fazer: cor do cabelo misturada com a pele
+        const bc = o.beard === 1 ? '#' + new THREE.Color(o.hair).lerp(new THREE.Color(o.skin), 0.35).getHexString() : o.hair;
+        add(G.beard[o.beard], this.mat(bc, 0.95), 0, 1.73, 0);
+      }
       const legs = [], knees = [], arms = [], elbows = [];
       for (const s of [-1, 1]) {
         const leg = new THREE.Group(); leg.position.set(s * 0.095, 0.92, 0); body.add(leg);
@@ -715,23 +764,24 @@
         const front = new THREE.Mesh(G.num, nm); front.scale.set(0.38, 0.38, 1); front.position.set(0.075, 1.4, 0.118); body.add(front);
       }
       const shadow = new THREE.Mesh(G.shadow, this.shadowMat); shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.015; fig.add(shadow);
-      fig.scale.setScalar(1.22);
+      fig.scale.setScalar(1.22 * (o.height || 1));
       fig.userData = { body, legs, knees, arms, elbows, phase: Math.random() * 6, kickT: 0 };
       return fig;
     }
     teamLook(T) {
       const h = hashStr(T.club.id || T.club.short || T.club.name);
-      const style = KIT_STYLES[h % KIT_STYLES.length];
-      const shorts = T.kit.trim === '#ffffff' ? '#f4f6f7' : T.kit.trim;
+      // uniforme: o do clube (arquivo de dados) ou um padrão sorteado; o reserva é liso
+      const style = T.kit.alt ? 'liso' : T.club.style || KIT_STYLES[h % KIT_STYLES.length];
+      const shorts = !T.kit.alt && T.club.shorts ? T.club.shorts : T.kit.trim === '#ffffff' ? '#f4f6f7' : T.kit.trim;
       // número contrastando com o tronco
-      const busy = style === 'listras' || style === 'meio';
+      const busy = style === 'listras' || style === 'meio' || style === 'aros';
       const numFg = busy ? (lum(T.kit.shirt) > 0.6 ? '#111111' : '#ffffff') : T.kit.trim;
       const numOutline = busy ? (lum(numFg) > 0.5 ? '#111111' : '#ffffff') : shade(T.kit.shirt, -0.45);
       return {
         kit: this.kitTex(T.kit.shirt, T.kit.trim, style),
         gkKit: this.kitTex(T.kit.gk, '#1b1b1b', 'liso'),
         sleeve: this.mat(style === 'meio' ? T.kit.trim : T.kit.shirt, 0.78), gkSleeve: this.mat(T.kit.gk, 0.78),
-        shorts, socks: style === 'listras' ? T.kit.trim : T.kit.shirt, numFg, numOutline,
+        shorts, socks: style === 'listras' || style === 'aros' ? T.kit.trim : T.kit.shirt, numFg, numOutline,
       };
     }
     build(m) {
@@ -783,13 +833,13 @@
       this.looks = m.teams.map((T) => this.teamLook(T));
       for (const T of m.teams) for (const p of T.players) this.addPlayer(m, T, p);
       const rs = hashStr(m.ref.name);
-      const rf = this.makeFigure({ kit: this.kitTex('#141414', '#f4d03f', 'liso'), sleeve: this.mat('#141414', 0.8), trim: '#f4d03f', shorts: '#141414', socks: '#141414', skin: SKINS[rs % SKINS.length], hair: HAIR[rs % HAIR.length], hairStyle: rs % 3 === 0 ? 2 : 0, boots: '#111111' });
+      const rf = this.makeFigure({ kit: this.kitTex('#141414', '#f4d03f', 'liso'), sleeve: this.mat('#141414', 0.8), trim: '#f4d03f', shorts: '#141414', socks: '#141414', skin: SKINS[rs % SKINS.length], hair: HAIR[rs % HAIR.length], hairStyle: rs % 3 === 0 ? 1 : 2, boots: '#111111' });
       extra.add(rf); this.refFig = rf;
       // técnicos à beira do campo
       this.coaches = m.teams.map((T, i) => {
         const h = hashStr(T.club.name + 'tec');
         const jacket = this.mat(shade(T.kit.shirt, -0.25), 0.8);
-        const f = this.makeFigure({ kit: jacket, sleeve: jacket, trim: T.kit.trim, shorts: '#22262b', thigh: '#22262b', socks: '#22262b', skin: SKINS[h % SKINS.length], hair: HAIR[h % HAIR.length], hairStyle: h % 4 === 1 ? 2 : 0, boots: '#111111', longSleeve: true });
+        const f = this.makeFigure({ kit: jacket, sleeve: jacket, trim: T.kit.trim, shorts: '#22262b', thigh: '#22262b', socks: '#22262b', skin: SKINS[h % SKINS.length], hair: HAIR[h % HAIR.length], hairStyle: h % 4 === 1 ? 1 : 2, beard: h % 3 === 0 ? 1 : 0, boots: '#111111', longSleeve: true });
         f.position.set(FW / 2 + (i ? 7.5 : -7.5), 0, -2.2); f.userData.home = f.position.clone();
         extra.add(f); return f;
       });
@@ -802,19 +852,30 @@
     addPlayer(m, T, p) {
       const L = this.looks[T.side];
       const h = hashStr(p.name + p.id);
-      const surname = String(p.name).split(' ').slice(-1)[0].toUpperCase().slice(0, 10);
       const gk = p.isGK;
-      const fig = this.makeFigure({
-        kit: gk ? L.gkKit : L.kit, sleeve: gk ? L.gkSleeve : L.sleeve, trim: gk ? '#1b1b1b' : T.kit.trim,
-        shorts: gk ? '#1b1b1b' : L.shorts, socks: gk ? T.kit.gk : L.socks, skin: SKINS[h % SKINS.length], hair: HAIR[(h >> 3) % HAIR.length],
-        hairStyle: [0, 0, 1, 2, 3, 0, 2, -1][(h >> 5) % 8], boots: BOOTS[(h >> 7) % BOOTS.length], num: p.num, name: surname,
-        numFg: gk ? '#ffffff' : L.numFg, numOutline: gk ? '#1b1b1b' : L.numOutline, gloves: gk ? '#e8f86b' : null, longSleeve: gk,
-      });
+      const fig = this.makeFigure(this.playerOpts(L, T.kit, gk, p.look || LOOK.defaultFor(p.uid || p.name + p.id), p.num, p.name, h));
       fig.userData.pid = p.id; fig.userData.gk = gk;
       const aura = new THREE.Mesh(this.geo.aura, this.auraMat); aura.rotation.x = -Math.PI / 2; aura.position.y = 0.03; aura.visible = false;
       fig.add(aura); fig.userData.aura = aura;
       this.extra.add(fig);
       this.players.set(p, fig);
+    }
+    // opções do boneco a partir do uniforme do time e do visual do jogador
+    playerOpts(L, kit, gk, look, num, name, h) {
+      const lk = Object.assign(LOOK.defaultFor(name), look || {});
+      return {
+        kit: gk ? L.gkKit : L.kit, sleeve: gk ? L.gkSleeve : L.sleeve, trim: gk ? '#1b1b1b' : kit.trim,
+        shorts: gk ? '#1b1b1b' : L.shorts, socks: gk ? kit.gk : L.socks,
+        skin: LOOK.SKIN[lk.skin] || LOOK.SKIN[0], hair: LOOK.HAIRC[lk.hairColor] || LOOK.HAIRC[0], hairStyle: lk.hair, beard: lk.beard, height: lk.h || 1,
+        boots: BOOTS[(h >> 7) % BOOTS.length], num, name: String(name).split(' ').slice(-1)[0].toUpperCase().slice(0, 10),
+        numFg: gk ? '#ffffff' : L.numFg, numOutline: gk ? '#1b1b1b' : L.numOutline, gloves: gk ? '#e8f86b' : null, longSleeve: gk,
+      };
+    }
+    // boneco avulso para a prévia do editor
+    previewFigure(club, gk, look, num, name) {
+      const T = { club, kit: { shirt: club.c1, trim: club.c2, gk: '#2ecc71' } };
+      const L = this.teamLook(T);
+      return this.makeFigure(this.playerOpts(L, T.kit, gk, look, num, name, hashStr(name)));
     }
     makeBallTex() {
       const W = 512, H = 256;
@@ -1100,4 +1161,41 @@
     }
   }
   CN.Renderer3D = Renderer3D;
+
+  // prévia 3D girando (editor de jogadores): usa os bonecos do renderizador principal
+  class Preview3D {
+    constructor(cv, main) {
+      this.main = main; this.cv = cv;
+      this.r = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true });
+      this.r.outputEncoding = THREE.sRGBEncoding; this.r.toneMapping = THREE.ACESFilmicToneMapping;
+      this.r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      this.r.setSize(cv.clientWidth || 220, cv.clientHeight || 300, false);
+      this.scene = new THREE.Scene();
+      this.scene.add(new THREE.HemisphereLight('#e8f0ff', '#4a5a3a', 0.8));
+      const sun = new THREE.DirectionalLight('#fff4e0', 1.3); sun.position.set(2, 4, 3); this.scene.add(sun);
+      const floor = new THREE.Mesh(new THREE.CircleGeometry(1.1, 32), new THREE.MeshStandardMaterial({ color: '#3f8e3b', roughness: 0.95 }));
+      floor.rotation.x = -Math.PI / 2; this.scene.add(floor);
+      this.cam = new THREE.PerspectiveCamera(30, (cv.clientWidth || 220) / (cv.clientHeight || 300), 0.1, 50);
+      this.cam.position.set(0, 1.55, 5.6); this.cam.lookAt(0, 1.15, 0);
+      this.rot = 0.5; this.fig = null; this.alive = true;
+      const loop = () => {
+        if (!this.alive || !document.body.contains(this.cv)) { this.dispose(); return; }
+        this.rot += 0.012;
+        if (this.fig) this.fig.rotation.y = this.rot;
+        this.r.render(this.scene, this.cam);
+        requestAnimationFrame(loop);
+      };
+      requestAnimationFrame(loop);
+    }
+    show(club, gk, look, num, name) {
+      if (this.fig) this.scene.remove(this.fig);
+      this.fig = this.main.previewFigure(club, gk, look, num, name);
+      const u = this.fig.userData;
+      u.elbows.forEach((e) => (e.rotation.x = -0.25)); u.arms[0].rotation.z = -0.12; u.arms[1].rotation.z = 0.12;
+      this.fig.scale.multiplyScalar(0.82);
+      this.scene.add(this.fig);
+    }
+    dispose() { this.alive = false; try { this.r.dispose(); this.r.forceContextLoss(); } catch (e) {} }
+  }
+  CN.Preview3D = Preview3D;
 })();

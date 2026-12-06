@@ -142,3 +142,14 @@ tr.tit td { background: rgba(88, 214, 141, 0.07); }
 #rotate p { font-size: 17px; margin: 12px 20px; }
 #rotate button { font: inherit; font-size: 15px; padding: 10px 16px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.3); background: transparent; color: #fff; }
 @media (orientation: portrait) { #hud.show.touch:not(.rot-ok) ~ #rotate { display: flex; } }
+
+/* editor de jogadores */
+.ed { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; align-items: flex-start; }
+.ed-prev { text-align: center; }
+.ed-prev canvas { width: 220px; height: 300px; background: radial-gradient(circle at 50% 40%, #2c4a5e, #0d1b24); border-radius: 14px; display: block; }
+.ed-form { flex: 1; min-width: 280px; }
+.ed-form .field { margin: 6px 0; }
+.sws { display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; }
+.sw { width: 26px; height: 26px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.25); cursor: pointer; padding: 0; }
+.sw.on { border-color: #f4d03f; box-shadow: 0 0 0 2px #f4d03f; }
+textarea { font: 12px monospace; background: #1b2631; color: #fff; border: 1px solid #34495e; border-radius: 8px; padding: 8px; }

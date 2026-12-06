@@ -88,8 +88,45 @@
     { id: 'jab', name: 'GR Jabuti', short: 'JAB', c1: '#7d3c98', c2: '#f4d03f', base: 61, city: 'Lagoa Mansa' },
   ];
 
+  // ligas: a fictícia e as que vêm de arquivos de dados (ex.: js/data_br2026.js)
+  D.LEAGUES = D.LEAGUES || {};
+  D.LEAGUES.capa = { id: 'capa', name: 'Liga Capa na Hora (clubes fictícios)', short: 'Liga fictícia', clubs: D.CLUBS };
+  D.setLeague = (id) => { const L = D.LEAGUES[id] || D.LEAGUES.capa; D.LEAGUE = L; D.CLUBS = L.clubs; return L; };
+  D.LEAGUE = D.LEAGUES.capa;
+
+  // edições feitas no Editor de jogadores (nome, número, posição, geral, idade e visual)
+  D.EDIT_KEY = 'cnh_edit_v1';
+  D.edits = {};
+  try { if (typeof localStorage !== 'undefined') D.edits = JSON.parse(localStorage.getItem(D.EDIT_KEY) || '{}') || {}; } catch (e) { D.edits = {}; }
+  D.saveEdits = () => { try { localStorage.setItem(D.EDIT_KEY, JSON.stringify(D.edits)); return true; } catch (e) { return false; } };
+  D.playerUid = (club, row) => club.id + ':' + row[0] + ':' + row[1];
+  // ajusta os atributos para o geral bater com o valor pedido
+  D.fitOverall = (p, target) => {
+    for (let k = 0; k < 8; k++) {
+      const d = target - D.overall(p);
+      if (!d) break;
+      for (const a of D.ATTR) p.a[a] = U.clamp(p.a[a] + d, 12, 97);
+    }
+  };
+  // jogador real a partir da linha do arquivo de dados: [número, nome, posição, geral, idade, país]
+  D.realPlayer = (club, row) => {
+    const uid = D.playerUid(club, row);
+    const e = D.edits[uid] || {};
+    const pos = e.pos || row[2], ovr = e.ovr || row[3], age = e.age || row[4];
+    const p = D.genPlayer(pos, ovr, age);
+    D.fitOverall(p, ovr);
+    p.name = e.name || row[1]; p.num = e.num || row[0]; p.nat = row[5] || ''; p.uid = uid; p.real = true;
+    if (e.look) p.look = Object.assign({}, e.look);
+    const o = D.overall(p);
+    p.pot = Math.round(Math.min(95, o + Math.max(0, 25 - p.age) * 1.3));
+    p.value = D.value(p);
+    p.wage = Math.round(p.value * 0.004 / 100) * 100 + 800;
+    return p;
+  };
+
   D.SQUAD_SHAPE = { GOL: 2, ZAG: 4, LAT: 3, VOL: 3, MEI: 3, ATA: 3 };
   D.makeSquad = (club) => {
+    if (club.players) return club.players.map((row) => D.realPlayer(club, row));
     const sq = [];
     for (const pos in D.SQUAD_SHAPE) {
       for (let i = 0; i < D.SQUAD_SHAPE[pos]; i++) {

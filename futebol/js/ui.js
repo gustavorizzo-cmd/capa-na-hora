@@ -5,8 +5,10 @@
   const esc = U.esc;
   const UI = (CN.UI = { acts: {} });
 
-  UI.opt = Object.assign({ halfLen: 150, difficulty: 'normal', sound: true, touch: 'auto', view: '3d', gfx: 'auto' }, C.load('opt') || {});
+  UI.opt = Object.assign({ halfLen: 150, difficulty: 'normal', sound: true, touch: 'auto', view: '3d', gfx: 'auto', league: 'br' }, C.load('opt') || {});
   UI.saveOpt = () => C.save('opt', UI.opt);
+  UI.squadMax = () => 40;
+  UI.applyLeague = () => { D.setLeague(UI.opt.league); UI.quickState = null; };
 
   UI.init = function () {
     const el = $('#ui');
@@ -67,8 +69,11 @@
         <button class="btn" data-act="tecNew">🧑‍💼 Carreira de Técnico</button>
         <button class="btn" data-act="jogNew">🏃 Carreira de Jogador</button>
         <button class="btn" data-act="arbNew">🧑‍⚖️ Carreira de Árbitro</button>
+        <button class="btn ghost" data-act="editor">✏️ Editor de jogadores</button>
         <div class="row2"><button class="btn ghost" data-act="help">Como jogar</button><button class="btn ghost" data-act="opts">Opções</button></div>
+        <p class="small" style="text-align:center">Liga: <b>${esc(D.LEAGUE.name)}</b> · troque em Opções</p>
       </div>`, {
+      editor: () => UI.editor(),
       quick: () => UI.quickSetup(),
       cont: (t) => { const s = C.load(t); CN.G.car = s; ({ tec: UI.tecHub, jog: UI.jogHub, arb: UI.arbHub })[t](); },
       tecNew: () => UI.confirmNew('tec', UI.tecNew),
@@ -90,6 +95,7 @@
     const sel = (name, arr, cur) => `<select data-chg="${name}">${arr.map(([v, l]) => `<option value="${v}"${String(v) === String(cur) ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
     UI.screen(`<h2>Opções</h2>
       <label class="field">Visual ${sel('view', [['3d', '3D (estádio)'], ['2d', '2D clássico (visão de cima)']], o.view)}</label>
+      <label class="field">Liga ${sel('league', Object.values(D.LEAGUES).map((L) => [L.id, L.name]), o.league)}</label>
       <label class="field">Gráficos 3D ${sel('gfx', [['auto', 'Automático'], ['alto', 'Alto (sombras nítidas)'], ['medio', 'Médio'], ['baixo', 'Baixo (celular fraco)']], o.gfx)}</label>
       <label class="field">Duração da partida ${sel('half', [[90, '3 min'], [150, '5 min'], [240, '8 min'], [360, '12 min']], o.halfLen)}</label>
       <label class="field">Dificuldade ${sel('diff', [['facil', 'Fácil'], ['normal', 'Normal'], ['dificil', 'Difícil']], o.difficulty)}</label>
@@ -98,6 +104,7 @@
       <div class="menu"><button class="btn" data-act="back">Voltar</button></div>`, {
       view: (v) => { o.view = v; UI.saveOpt(); },
       gfx: (v) => { o.gfx = v; UI.saveOpt(); CN.G.applyGfx(); },
+      league: (v) => { o.league = v; UI.saveOpt(); UI.applyLeague(); CN.G.demo = null; },
       half: (v) => { o.halfLen = +v; UI.saveOpt(); },
       diff: (v) => { o.difficulty = v; UI.saveOpt(); },
       sound: (v) => { o.sound = v === '1'; CN.Sfx.on = o.sound; UI.saveOpt(); },
@@ -136,9 +143,110 @@
       <div class="menu"><button class="btn" data-act="back">Voltar</button></div>`, { back: () => (back ? back() : UI.menu()) });
   };
 
+  // ---------- editor de jogadores ----------
+  // edita nome, número, posição, geral, idade e visual dos jogadores da liga escolhida (salvo no aparelho)
+  UI.editor = function (clubId) {
+    const L = D.LEAGUE, clubs = L.clubs;
+    const club = clubs.find((c) => c.id === clubId) || clubs[0];
+    UI.edClub = club.id;
+    const rows = club.players ? club.players.map((r) => ({ r, uid: D.playerUid(club, r) })) : null;
+    const posOrder = (p) => D.POS.indexOf(p);
+    const list = rows ? rows.map(({ r, uid }, i) => {
+      const e = D.edits[uid] || {};
+      return { i, uid, num: e.num || r[0], name: e.name || r[1], pos: e.pos || r[2], ovr: e.ovr || r[3], edited: !!D.edits[uid] };
+    }).sort((a, b) => posOrder(a.pos) - posOrder(b.pos) || b.ovr - a.ovr) : [];
+    const n = Object.keys(D.edits).length;
+    UI.screen(`<div class="hub-head"><h2>✏️ Editor de jogadores</h2><button class="btn sm ghost" data-act="back">Menu</button></div>
+      <p class="small">${esc(L.name)} · as mudanças valem para partidas e carreiras novas. ${n ? n + ' jogador(es) editado(s).' : ''}</p>
+      <label class="field">Clube <select data-chg="club">${clubs.map((c) => `<option value="${c.id}"${c.id === club.id ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
+      ${rows ? `<div class="card-box"><table class="squad"><tr><th>Nº</th><th>Pos</th><th>Nome</th><th>Geral</th><th></th></tr>
+      ${list.map((p) => `<tr><td>${p.num}</td><td><span class="pos">${p.pos}</span></td><td>${esc(p.name)}${p.edited ? ' <span class="small">✏️</span>' : ''}</td><td><span class="ovr ${ovrCls(p.ovr)}">${p.ovr}</span></td><td><button class="btn xs" data-act="edit" data-arg="${p.i}">Editar</button></td></tr>`).join('')}</table></div>`
+        : '<p>Os clubes fictícios são sorteados a cada jogo e não têm elenco fixo. Escolha uma liga real em Opções para editar.</p>'}
+      <div class="menu"><div class="row2"><button class="btn sm ghost" data-act="exp">Exportar edições</button><button class="btn sm ghost" data-act="imp">Importar edições</button></div></div>`, {
+      back: () => UI.menu(),
+      club: (v) => UI.editor(v),
+      edit: (i) => UI.editPlayer(club, +i),
+      exp: () => UI.editorIO(true),
+      imp: () => UI.editorIO(false),
+    });
+  };
+  UI.editPlayer = function (club, idx) {
+    const row = club.players[idx], uid = D.playerUid(club, row);
+    const Lk = CN.Look;
+    const orig = { name: row[1], num: row[0], pos: row[2], ovr: row[3], age: row[4] };
+    const e = Object.assign({}, orig, D.edits[uid] || {});
+    e.look = Object.assign({}, Lk ? Lk.defaultFor(uid) : {}, (D.edits[uid] || {}).look || {});
+    const sw = (key, pal, cur) => pal.map((c, i) => `<button class="sw${i === cur ? ' on' : ''}" style="background:${c}" data-act="${key}" data-arg="${i}" title="${key === 'hc' ? Lk.HAIRC_NAMES[i] : ''}"></button>`).join('');
+    const opt = (arr, cur) => arr.map((t, i) => `<option value="${i}"${i === cur ? ' selected' : ''}>${t}</option>`).join('');
+    const draw = () => {
+      UI.screen(`<div class="hub-head"><h2>${esc(e.name)}</h2><button class="btn sm ghost" data-act="back">Voltar</button></div>
+        <p class="small">${esc(club.name)} · original: ${esc(orig.name)}, nº ${orig.num}, ${orig.pos}, geral ${orig.ovr}</p>
+        <div class="ed">
+          <div class="ed-prev"><canvas id="edPrev" width="220" height="300"></canvas><p class="small">${CN.G.r3d && CN.G.r3d.ok ? 'Prévia 3D' : 'Prévia 3D indisponível neste aparelho'}</p></div>
+          <div class="ed-form">
+            <label class="field">Nome <input data-chg="name" value="${esc(e.name)}" maxlength="24"></label>
+            <label class="field">Número <input data-chg="num" type="number" min="1" max="99" value="${e.num}"></label>
+            <label class="field">Posição <select data-chg="pos">${D.POS.map((p) => `<option${p === e.pos ? ' selected' : ''} value="${p}">${D.POS_NAME[p]}</option>`).join('')}</select></label>
+            <label class="field">Geral <span><input data-chg="ovr" type="range" min="40" max="95" value="${e.ovr}"> <b>${e.ovr}</b></span></label>
+            <label class="field">Idade <input data-chg="age" type="number" min="15" max="45" value="${e.age}"></label>
+            <div class="field"><span>Pele</span><span class="sws">${sw('skin', Lk.SKIN, e.look.skin)}</span></div>
+            <label class="field">Cabelo <select data-chg="hair">${opt(Lk.STYLES, e.look.hair)}</select></label>
+            <div class="field"><span>Cor do cabelo</span><span class="sws">${sw('hc', Lk.HAIRC, e.look.hairColor)}</span></div>
+            <label class="field">Barba <select data-chg="beard">${opt(Lk.BEARDS, e.look.beard)}</select></label>
+            <label class="field">Altura <select data-chg="h">${Lk.HEIGHTS.map(([v, t]) => `<option value="${v}"${v === e.look.h ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
+          </div>
+        </div>
+        <div class="menu"><button class="btn big" data-act="save">Salvar</button><button class="btn ghost" data-act="reset">Voltar ao original</button></div>`, acts);
+      const cv = document.querySelector('#edPrev');
+      if (CN.G.r3d && CN.G.r3d.ok && CN.Preview3D) {
+        try { UI.prev = new CN.Preview3D(cv, CN.G.r3d); UI.prev.show(club, e.pos === 'GOL', e.look, e.num, e.name); } catch (err) { UI.prev = null; }
+      }
+    };
+    const refresh = () => { if (UI.prev) UI.prev.show(club, e.pos === 'GOL', e.look, e.num, e.name); };
+    const acts = {
+      back: () => UI.editor(club.id),
+      name: (v) => { e.name = v.trim() || orig.name; },
+      num: (v) => { e.num = U.clamp(Math.round(+v) || orig.num, 1, 99); refresh(); },
+      pos: (v) => { e.pos = v; refresh(); },
+      ovr: (v, el) => { e.ovr = +v; el.nextElementSibling.textContent = v; },
+      age: (v) => { e.age = U.clamp(Math.round(+v) || orig.age, 15, 45); },
+      skin: (i, b) => { e.look.skin = +i; b.parentNode.querySelectorAll('.sw').forEach((x) => x.classList.toggle('on', x === b)); refresh(); },
+      hc: (i, b) => { e.look.hairColor = +i; b.parentNode.querySelectorAll('.sw').forEach((x) => x.classList.toggle('on', x === b)); refresh(); },
+      hair: (v) => { e.look.hair = +v; refresh(); },
+      beard: (v) => { e.look.beard = +v; refresh(); },
+      h: (v) => { e.look.h = +v; refresh(); },
+      save: () => {
+        const out = { look: e.look };
+        for (const k of ['name', 'num', 'pos', 'ovr', 'age']) if (e[k] !== orig[k]) out[k] = e[k];
+        D.edits[uid] = out; D.saveEdits();
+        UI.toast('Jogador salvo.'); UI.editor(club.id);
+      },
+      reset: () => { delete D.edits[uid]; D.saveEdits(); UI.toast('Jogador voltou ao original.'); UI.editor(club.id); },
+    };
+    draw();
+  };
+  UI.editorIO = function (exp) {
+    const txt = exp ? esc(JSON.stringify(D.edits)) : '';
+    UI.screen(`<h2>${exp ? 'Exportar' : 'Importar'} edições</h2>
+      <p class="small">${exp ? 'Copie o texto abaixo e guarde (ou mande para outro aparelho).' : 'Cole aqui um texto exportado. As edições importadas se juntam às que você já tem.'}</p>
+      <textarea id="edIO" rows="10" style="width:100%">${txt}</textarea>
+      <div class="menu">${exp ? '' : '<button class="btn" data-act="ok">Importar</button>'}<button class="btn ghost" data-act="back">Voltar</button></div>`, {
+      back: () => UI.editor(UI.edClub),
+      ok: () => {
+        try {
+          const o = JSON.parse(document.querySelector('#edIO').value);
+          if (!o || typeof o !== 'object' || Array.isArray(o)) throw new Error('formato');
+          let n = 0;
+          for (const k in o) if (o[k] && typeof o[k] === 'object') { D.edits[k] = o[k]; n++; }
+          D.saveEdits(); UI.toast(n + ' jogador(es) importado(s).'); UI.editor(UI.edClub);
+        } catch (err) { UI.toast('Texto inválido.'); }
+      },
+    });
+  };
+
   // ---------- partida rápida ----------
   UI.quickSetup = function () {
-    const st = UI.quickState || (UI.quickState = { h: 'cap', a: 'tub', side: '0' });
+    const st = UI.quickState || (UI.quickState = { h: D.CLUBS[0].id, a: D.CLUBS[1].id, side: '0' });
     const opts = (cur) => D.CLUBS.map((c) => `<option value="${c.id}"${c.id === cur ? ' selected' : ''}>${esc(c.name)} ${stars(c.base)}</option>`).join('');
     UI.screen(`<h2>Partida Rápida</h2>
       <label class="field">Mandante <select data-chg="h">${opts(st.h)}</select></label>
@@ -466,7 +574,7 @@
         const p = f.p;
         const price = free ? Math.round(p.value * 0.15) : Math.round(p.value * 1.25);
         if (club.budget < price) { UI.toast('Dinheiro insuficiente.'); return; }
-        if (club.squad.length >= 25) { UI.toast('Elenco cheio (25).'); return; }
+        if (club.squad.length >= UI.squadMax()) { UI.toast('Elenco cheio (' + UI.squadMax() + ').'); return; }
         club.budget -= price;
         if (free) w.free = w.free.filter((x) => x.id !== id);
         else {
@@ -503,7 +611,7 @@
     }
     const list = car.market.ids.map((id) => C.findPlayer(w, id)).filter(Boolean);
     const row = (p, from, price) => `<tr><td><span class="pos">${p.pos}</span></td><td>${esc(p.name)}</td><td>${p.age}</td><td><span class="ovr ${ovrCls(D.overall(p))}">${D.overall(p)}</span></td><td class="small">${esc(from)}</td><td>${U.money(price)}</td><td><button class="btn xs" data-act="buy" data-arg="${p.id}" ${club.budget >= price ? '' : 'disabled'}>Comprar</button></td></tr>`;
-    return `<div class="card-box"><p>Caixa: <b>${U.money(club.budget)}</b> · Elenco: ${club.squad.length}/25</p>
+    return `<div class="card-box"><p>Caixa: <b>${U.money(club.budget)}</b> · Elenco: ${club.squad.length}/${UI.squadMax()}</p>
       <h3>Jogadores à venda</h3><table class="squad"><tr><th>Pos</th><th>Nome</th><th>Id</th><th>Geral</th><th>Clube</th><th>Preço</th><th></th></tr>
       ${list.map((f) => row(f.p, f.club.short, Math.round(f.p.value * 1.25))).join('')}</table>
       <h3>Sem clube <span class="small">(só luvas)</span></h3><table class="squad"><tr><th>Pos</th><th>Nome</th><th>Id</th><th>Geral</th><th></th><th>Luvas</th><th></th></tr>
