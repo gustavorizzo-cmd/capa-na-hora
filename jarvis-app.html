@@ -1,0 +1,1912 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jarvis</title>
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access", "notifications", "shortcuts", "menu-bar"]}</script>
+<style>
+/*
+  VOICE: a calm butler in a control room: short replies, everything else stays on screen.
+  IDEA: a heads-up display. One glowing core that listens and speaks, panels with live readouts.
+  PICTURE: the animated core in the header, and the conversation as the working surface.
+  COLOUR and TYPE: near-black glass, one cyan signal, amber for alerts, red for overdue; system sans, mono for the clock.
+  LAYOUT: conversation on the left; Agenda and Tasks stacked on the right; everything stacks below 900px.
+*/
+:root {
+  color-scheme: dark;
+  --bg: #05080d;
+  --panel: rgba(12, 22, 32, .8);
+  --line: rgba(57, 208, 255, .18);
+  --line-strong: rgba(57, 208, 255, .45);
+  --accent: #39d0ff;
+  --accent-soft: rgba(57, 208, 255, .12);
+  --text: #d6ecf5;
+  --muted: #86a2b0;
+  --warn: #ffb547;
+  --danger: #ff6b6b;
+  --ok: #5ee6a8;
+  --radius: 14px;
+}
+* { box-sizing: border-box; min-width: 0; }
+html, body { margin: 0; height: 100%; }
+body {
+  background:
+    radial-gradient(1200px 600px at 20% -10%, rgba(57,208,255,.10), transparent 60%),
+    radial-gradient(900px 500px at 110% 110%, rgba(57,208,255,.07), transparent 60%),
+    linear-gradient(rgba(57,208,255,.035) 1px, transparent 1px) 0 0 / 100% 32px,
+    linear-gradient(90deg, rgba(57,208,255,.035) 1px, transparent 1px) 0 0 / 32px 100%,
+    var(--bg);
+  color: var(--text);
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  display: flex; flex-direction: column; overflow-x: clip;
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+a { color: var(--accent); }
+
+/* header */
+header { display: flex; align-items: center; gap: 16px; padding: 14px 22px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.orb { position: relative; width: 52px; height: 52px; flex: none; }
+.orb i { position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--accent); }
+.orb i:nth-child(1) { border-color: var(--accent) transparent var(--accent) transparent; animation: spin 6s linear infinite; }
+.orb i:nth-child(2) { inset: 8px; border-color: transparent var(--accent) transparent var(--accent); opacity: .6; animation: spin 4s linear infinite reverse; }
+.orb i:nth-child(3) { inset: 18px; border: 0; background: radial-gradient(circle, #bff0ff 0%, var(--accent) 45%, rgba(57,208,255,0) 75%); animation: breathe 3s ease-in-out infinite; }
+.orb.speaking i:nth-child(3), .orb.thinking i:nth-child(3) { animation-duration: .5s; }
+.orb.thinking i:nth-child(1) { animation-duration: 1.2s; }
+.orb.listening i { border-color: var(--warn) transparent var(--warn) transparent; }
+.orb.listening i:nth-child(2) { border-color: transparent var(--warn) transparent var(--warn); }
+.orb.listening i:nth-child(3) { background: radial-gradient(circle, #ffe7bf 0%, var(--warn) 45%, rgba(255,181,71,0) 75%); animation-duration: .8s; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes breathe { 0%,100% { transform: scale(.85); opacity: .75; } 50% { transform: scale(1.1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .orb i { animation: none !important; } }
+.brand h1 { margin: 0; font-size: 20px; letter-spacing: .3em; font-weight: 600; color: #eaf8ff; }
+.brand p { margin: 0; color: var(--muted); font-size: 13px; }
+.links { display: flex; gap: 6px; flex-wrap: wrap; }
+.pill { font-size: 12px; border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; color: var(--muted); white-space: nowrap; }
+.pill.on { color: var(--ok); border-color: rgba(94,230,168,.4); }
+.pill.off { color: var(--muted); }
+.pill.warn { color: var(--warn); border-color: rgba(255,181,71,.4); }
+.clock { margin-left: auto; text-align: right; font-variant-numeric: tabular-nums; }
+.clock b { display: block; font: 600 26px/1.1 ui-monospace, "SF Mono", Consolas, monospace; color: #eaf8ff; }
+.clock span { color: var(--muted); font-size: 13px; }
+.banner { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 12px 22px 0; padding: 10px 14px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--accent-soft); font-size: 14px; }
+.banner p { margin: 0; flex: 1 1 260px; }
+
+/* layout */
+main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(320px, 1fr); gap: 16px; padding: 16px 22px 22px; }
+.side { display: grid; grid-template-rows: minmax(160px, .9fr) minmax(200px, 1.1fr); gap: 16px; min-height: 0; }
+@media (max-width: 900px) {
+  main { grid-template-columns: 1fr; }
+  .chat { min-height: 65vh; }
+  .side { grid-template-rows: auto auto; }
+  .side .panel { max-height: 60vh; }
+}
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); backdrop-filter: blur(6px); display: flex; flex-direction: column; min-height: 0; }
+.panel > h2 { margin: 0; padding: 12px 16px; font-size: 12px; letter-spacing: .18em; text-transform: uppercase; color: var(--accent); border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 10px; }
+.panel > h2 small { margin-left: auto; color: var(--muted); letter-spacing: normal; text-transform: none; font-size: 12px; text-align: right; }
+.panel > h2 .icon-btn { letter-spacing: normal; }
+
+/* chat */
+.log { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.log > * { flex-shrink: 0; }
+.msg { max-width: 88%; padding: 10px 14px; border-radius: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg.jarvis { align-self: flex-start; background: var(--accent-soft); border: 1px solid var(--line); border-top-left-radius: 4px; }
+.msg.me { align-self: flex-end; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.08); border-top-right-radius: 4px; }
+.msg .who { display: block; font-size: 11px; letter-spacing: .15em; text-transform: uppercase; color: var(--accent); margin-bottom: 2px; }
+.msg.me .who { color: var(--muted); text-align: right; }
+.msg ul { margin: 4px 0 0; padding-left: 18px; white-space: normal; }
+.msg .dim { color: var(--muted); }
+.msg.thinking .body::after { content: "▍"; animation: blink 1s steps(1) infinite; color: var(--accent); }
+@keyframes blink { 50% { opacity: 0; } }
+
+.card { align-self: stretch; border: 1px solid var(--line-strong); border-radius: 12px; background: rgba(0,0,0,.35); overflow: hidden; }
+.card header { all: unset; display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.card .kind { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--warn); }
+.card .kind.cal { color: var(--ok); }
+.card .ttl { font-weight: 600; color: #fff; }
+.card pre { margin: 0; padding: 12px 14px; max-height: 240px; overflow: auto; font: 12.5px/1.5 ui-monospace, "SF Mono", Consolas, monospace; color: #cfe9f5; background: rgba(0,0,0,.25); }
+.card .steps { padding: 10px 14px; font-size: 14px; color: var(--muted); white-space: pre-wrap; border-top: 1px solid var(--line); }
+.card .bar { display: flex; gap: 8px; flex-wrap: wrap; padding: 10px 14px; border-top: 1px solid var(--line); align-items: center; }
+.card .out { padding: 8px 14px; font: 12px/1.45 ui-monospace, Consolas, monospace; color: var(--muted); white-space: pre-wrap; border-top: 1px solid var(--line); max-height: 160px; overflow: auto; }
+.card .out.err { color: var(--danger); }
+.card .out.ok { color: var(--ok); }
+
+.chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 16px 10px; }
+.chip { background: transparent; border: 1px solid var(--line); color: var(--muted); padding: 5px 11px; border-radius: 999px; font-size: 13px; min-height: 32px; }
+.chip:hover { border-color: var(--line-strong); color: var(--text); }
+
+form.cmd { display: flex; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--line); }
+form.cmd input { flex: 1; background: rgba(0,0,0,.35); border: 1px solid var(--line); border-radius: 10px; padding: 11px 14px; outline: none; font-size: 16px; }
+form.cmd input:focus { border-color: var(--line-strong); box-shadow: 0 0 0 3px rgba(57,208,255,.12); }
+.btn { background: var(--accent-soft); border: 1px solid var(--line-strong); color: #eaf8ff; border-radius: 10px; padding: 9px 15px; white-space: nowrap; min-height: 40px; }
+.btn:hover { background: rgba(57,208,255,.22); }
+.btn:disabled { opacity: .45; cursor: default; }
+.btn.primary { background: var(--accent); color: #032230; border-color: var(--accent); font-weight: 600; }
+.btn.warn { background: var(--warn); color: #2a1800; border-color: var(--warn); font-weight: 600; }
+.btn.ghost { background: transparent; border-color: var(--line); color: var(--muted); }
+.btn.ghost:hover { color: var(--text); border-color: var(--line-strong); }
+.btn.small { padding: 5px 10px; font-size: 13px; min-height: 32px; }
+.btn.mic.on { background: var(--warn); border-color: var(--warn); color: #2a1800; }
+.icon-btn { background: none; border: 1px solid transparent; color: var(--muted); border-radius: 8px; padding: 2px 8px; font-size: 13px; }
+.icon-btn:hover { color: var(--text); border-color: var(--line); }
+
+/* agenda */
+.events { flex: 1; overflow-y: auto; padding: 4px 0 10px; }
+.day { margin: 10px 16px 4px; font-size: 12px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.ev { display: grid; grid-template-columns: 62px 1fr; gap: 10px; padding: 6px 16px; align-items: baseline; }
+.ev .t { font: 600 14px/1.3 ui-monospace, Consolas, monospace; color: var(--accent); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ev .t.all { font: 600 11px/1.6 system-ui, sans-serif; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.ev.now .t { color: var(--warn); }
+.ev.past { opacity: .5; }
+.ev .s { overflow-wrap: anywhere; }
+.ev .l { display: block; font-size: 12px; color: var(--muted); }
+
+/* tasks */
+.tasks { flex: 1; overflow-y: auto; padding: 4px 0 10px; }
+.group h3 { margin: 12px 16px 4px; font-size: 12px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); display: flex; gap: 8px; align-items: center; }
+.group.late h3 { color: var(--danger); }
+.group h3 .count { background: rgba(255,255,255,.06); border-radius: 999px; padding: 0 7px; font-size: 11px; }
+.task { display: grid; grid-template-columns: 20px 22px 1fr auto; gap: 8px; align-items: start; padding: 7px 16px; border-left: 2px solid transparent; }
+.task:hover { background: rgba(255,255,255,.025); border-left-color: var(--line-strong); }
+.task .num { color: var(--muted); font-size: 12px; padding-top: 2px; font-variant-numeric: tabular-nums; }
+.task input[type=checkbox] { width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--accent); cursor: pointer; }
+.task .title { overflow-wrap: anywhere; }
+.task .meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; font-size: 12px; color: var(--muted); }
+.task .meta .tag { border: 1px solid var(--line); border-radius: 6px; padding: 0 6px; }
+.task.late .meta .when { color: var(--danger); }
+.task.done .title { text-decoration: line-through; color: var(--muted); }
+.task .actions { display: flex; gap: 2px; opacity: .35; transition: opacity .15s; }
+.task:hover .actions, .task:focus-within .actions { opacity: 1; }
+.task .actions button { background: none; border: 0; color: var(--muted); padding: 2px 6px; border-radius: 6px; font-size: 13px; min-height: 28px; }
+.task .actions button:hover { color: var(--text); background: rgba(255,255,255,.07); }
+.empty { color: var(--muted); text-align: center; padding: 26px 20px; font-size: 14px; }
+.empty b { display: block; color: var(--text); margin-bottom: 4px; font-weight: 600; }
+.panel-foot { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--line); }
+
+/* dialogs */
+.overlay { position: fixed; inset: 0; background: rgba(2,6,10,.72); backdrop-filter: blur(3px); display: none; align-items: center; justify-content: center; padding: 20px; z-index: 10; }
+.overlay.open { display: flex; }
+.dialog { width: min(480px, 100%); max-height: calc(100vh - 40px); overflow-y: auto; background: #0b1620; border: 1px solid var(--line-strong); border-radius: 16px; padding: 22px; box-shadow: 0 20px 60px rgba(0,0,0,.6), 0 0 40px rgba(57,208,255,.12); }
+.dialog h2 { margin: 0 0 4px; font-size: 13px; letter-spacing: .2em; text-transform: uppercase; color: var(--accent); }
+.dialog h3 { margin: 18px 0 2px; font-size: 13px; color: var(--text); }
+.dialog .big { font-size: 22px; font-weight: 600; margin: 8px 0 4px; color: #fff; overflow-wrap: anywhere; }
+.dialog .sub { color: var(--muted); margin-bottom: 18px; }
+.dialog .row { display: flex; flex-wrap: wrap; gap: 8px; }
+.dialog .row + .row { margin-top: 10px; }
+.dialog label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 4px; }
+.dialog input[type=text], .dialog input[type=datetime-local], .dialog select { width: 100%; background: rgba(0,0,0,.35); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; outline: none; font-size: 16px; }
+.dialog input:focus, .dialog select:focus { border-color: var(--line-strong); }
+.dialog .check { display: flex; align-items: center; gap: 8px; margin-top: 12px; color: var(--text); font-size: 14px; }
+.dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+.dialog.alarm { border-color: var(--warn); box-shadow: 0 20px 60px rgba(0,0,0,.6), 0 0 50px rgba(255,181,71,.2); }
+.dialog.alarm h2 { color: var(--warn); }
+.note { font-size: 12.5px; color: var(--muted); margin-top: 8px; }
+.toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); background: #0b1620; border: 1px solid var(--line-strong); border-radius: 10px; padding: 10px 16px; font-size: 14px; display: none; z-index: 20; max-width: calc(100vw - 32px); }
+.toast.show { display: block; }
+.hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="orb" id="orb" aria-hidden="true"><i></i><i></i><i></i></div>
+  <div class="brand">
+    <h1>JARVIS</h1>
+    <p id="status">Tarefas, agenda, Blender e Roblox Studio</p>
+  </div>
+  <div class="links" aria-label="Conexões">
+    <span class="pill off" id="pillCal" title="Google Agenda">Agenda</span>
+    <span class="pill off" id="pillAi" title="Claude">Claude</span>
+    <span class="pill off" id="pillPc" title="Recursos do computador">Computador</span>
+  </div>
+  <div class="clock"><b id="clock">--:--</b><span id="date"></span></div>
+</header>
+
+<div class="banner hidden" id="installBanner">
+  <p>Para o Jarvis abrir o Blender e o Roblox Studio, avisar com o app fechado e ter atalho de teclado, instale-o como app do computador.</p>
+  <button class="btn primary small" type="button" id="installBtn">Instalar como app</button>
+</div>
+<div class="banner hidden" id="permBanner">
+  <p id="permText">Libere o acesso ao computador para o Jarvis abrir programas, mostrar notificações e ficar na barra de menus.</p>
+  <button class="btn primary small" type="button" id="permBtn">Liberar acesso</button>
+</div>
+
+<main>
+  <section class="panel chat" aria-label="Conversa com o Jarvis">
+    <h2>Conversa <small id="audioHint"></small></h2>
+    <div class="log" id="log" aria-live="polite"></div>
+    <div class="chips" id="chips">
+      <button class="chip" type="button">O que tenho hoje?</button>
+      <button class="chip" type="button">Me lembra de beber água daqui a 30 minutos</button>
+      <button class="chip" type="button">Cria no Blender uma mesa com uma caneca em cima</button>
+      <button class="chip" type="button">Faz um script de Roblox: porta que abre quando o jogador encosta</button>
+      <button class="chip" type="button">Ajuda</button>
+    </div>
+    <form class="cmd" id="cmdForm" autocomplete="off">
+      <button class="btn mic hidden" type="button" id="micBtn" title="Falar" aria-label="Falar">🎙</button>
+      <input id="cmd" type="text" placeholder="Fale ou escreva: “reunião amanhã às 15h na agenda”" aria-label="Comando para o Jarvis">
+      <button class="btn warn hidden" type="button" id="stopBtn">Parar</button>
+      <button class="btn primary" type="submit" id="sendBtn">Enviar</button>
+    </form>
+  </section>
+
+  <div class="side">
+    <section class="panel" aria-label="Google Agenda">
+      <h2>Agenda <small id="calInfo">conectando…</small> <button class="icon-btn" type="button" id="calRefresh" title="Atualizar agenda" aria-label="Atualizar agenda">↻</button></h2>
+      <div class="events" id="events"><div class="empty">Carregando sua agenda…</div></div>
+    </section>
+    <section class="panel" aria-label="Tarefas">
+      <h2>Tarefas <small id="summary"></small></h2>
+      <div class="tasks" id="tasks"></div>
+      <div class="panel-foot">
+        <button class="btn small" type="button" id="addBtn">+ Nova tarefa</button>
+        <button class="btn small ghost" type="button" id="settingsBtn">Ajustes</button>
+      </div>
+    </section>
+  </div>
+</main>
+
+<div class="overlay" id="alarmOverlay" role="dialog" aria-modal="true" aria-labelledby="alarmTitle">
+  <div class="dialog alarm">
+    <h2 id="alarmKind">Lembrete</h2>
+    <div class="big" id="alarmTitle"></div>
+    <div class="sub" id="alarmSub"></div>
+    <div class="row">
+      <button class="btn primary" type="button" data-alarm="done" id="alarmDone">Concluir</button>
+      <button class="btn" type="button" data-alarm="ok">OK</button>
+    </div>
+    <div class="row" id="alarmSnooze">
+      <button class="btn small ghost" type="button" data-alarm="5">+5 min</button>
+      <button class="btn small ghost" type="button" data-alarm="15">+15 min</button>
+      <button class="btn small ghost" type="button" data-alarm="60">+1 hora</button>
+      <button class="btn small ghost" type="button" data-alarm="tomorrow">Amanhã</button>
+    </div>
+    <div class="note" id="alarmMore"></div>
+  </div>
+</div>
+
+<div class="overlay" id="editOverlay" role="dialog" aria-modal="true" aria-labelledby="editHeading">
+  <form class="dialog" id="editForm">
+    <h2 id="editHeading">Nova tarefa</h2>
+    <label for="fTitle">O que é</label>
+    <input type="text" id="fTitle" required>
+    <label for="fDue">Quando (opcional)</label>
+    <input type="datetime-local" id="fDue">
+    <label class="check"><input type="checkbox" id="fAllDay"> Só a data, sem horário</label>
+    <label for="fRepeat">Repetir</label>
+    <select id="fRepeat">
+      <option value="">Não repetir</option>
+      <option value="daily">Todo dia</option>
+      <option value="weekdays">Dias úteis (seg–sex)</option>
+      <option value="weekly">Toda semana</option>
+      <option value="monthly">Todo mês</option>
+    </select>
+    <div class="actions">
+      <button class="btn ghost" type="button" data-close>Cancelar</button>
+      <button class="btn primary" type="submit">Salvar</button>
+    </div>
+  </form>
+</div>
+
+<div class="overlay" id="settingsOverlay" role="dialog" aria-modal="true" aria-labelledby="settingsHeading">
+  <form class="dialog" id="settingsForm">
+    <h2 id="settingsHeading">Ajustes</h2>
+    <label for="sName">Como o Jarvis te chama</label>
+    <input type="text" id="sName" placeholder="Ex.: Gustavo, chefe, senhor">
+    <label class="check"><input type="checkbox" id="sVoice"> Responder falando</label>
+    <label class="check"><input type="checkbox" id="sSound"> Tocar som nos lembretes</label>
+    <label class="check"><input type="checkbox" id="sEvAlert"> Avisar 10 minutos antes dos compromissos da agenda</label>
+
+    <h3>Programas</h3>
+    <label for="sBlender">Blender (deixe vazio para eu procurar sozinho)</label>
+    <input type="text" id="sBlender" placeholder="Ex.: C:\Program Files\Blender Foundation\Blender 4.2\blender.exe">
+    <label for="sRoblox">Roblox Studio (deixe vazio para eu procurar sozinho)</label>
+    <input type="text" id="sRoblox" placeholder="Ex.: C:\Users\voce\AppData\Local\Roblox\Versions\...\RobloxStudioBeta.exe">
+    <div class="row" style="margin-top:12px">
+      <button class="btn small" type="button" id="findApps">Procurar programas</button>
+      <button class="btn small ghost" type="button" id="openFolder">Abrir pasta do Jarvis</button>
+      <button class="btn small ghost" type="button" id="testBtn">Testar lembrete</button>
+    </div>
+    <p class="note" id="appsNote">As cenas e scripts ficam na pasta Jarvis, dentro da sua pasta pessoal.</p>
+    <p class="note">Suas tarefas ficam salvas na sua conta do Claude e só você as vê. O Jarvis usa a sua cota do Claude quando você pede algo que ele não resolve sozinho, como criar uma cena ou um script.</p>
+    <div class="actions">
+      <button class="btn primary" type="submit">Fechar</button>
+    </div>
+  </form>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+"use strict";
+/* =========================================================
+   Text helpers
+   ========================================================= */
+// Lowercase and strip accents, keeping the same length as the NFC input
+function fold(s) { return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
+function cap(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function pad(n) { return String(n).padStart(2, '0'); }
+function startOfDay(d) { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; }
+function addDays(d, n) { const x = new Date(d); x.setDate(x.getDate() + n); return x; }
+
+const WD = { domingo: 0, segunda: 1, terca: 2, quarta: 3, quinta: 4, sexta: 5, sabado: 6 };
+const WD_NAME = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+const MONTHS = { janeiro: 0, fevereiro: 1, marco: 2, abril: 3, maio: 4, junho: 5, julho: 6, agosto: 7, setembro: 8, outubro: 9, novembro: 10, dezembro: 11 };
+const NUM = { um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10, onze: 11, doze: 12, quinze: 15, vinte: 20, trinta: 30, quarenta: 40, cinquenta: 50, meia: 0.5 };
+const REPEAT_LABEL = { daily: 'todo dia', weekdays: 'dias úteis', weekly: 'toda semana', monthly: 'todo mês' };
+
+function fmtTime(d) { return d.getMinutes() ? `${d.getHours()}h${pad(d.getMinutes())}` : `${d.getHours()}h`; }
+function fmtDay(d, now = new Date()) {
+  const diff = Math.round((startOfDay(d) - startOfDay(now)) / DAY);
+  if (diff === 0) return 'hoje';
+  if (diff === 1) return 'amanhã';
+  if (diff === -1) return 'ontem';
+  const dm = `${pad(d.getDate())}/${pad(d.getMonth() + 1)}`;
+  if (diff > 1 && diff < 7) return `${WD_NAME[d.getDay()]} (${dm})`;
+  return d.getFullYear() === now.getFullYear() ? dm : `${dm}/${d.getFullYear()}`;
+}
+function fmtDue(t, now = new Date()) {
+  if (!t.due) return '';
+  const d = new Date(t.due);
+  return t.allDay ? fmtDay(d, now) : `${fmtDay(d, now)} às ${fmtTime(d)}`;
+}
+function fmtDelta(ms) {
+  const min = Math.round(ms / 60000);
+  if (min < 60) return `${min} minuto${min === 1 ? '' : 's'}`;
+  const h = Math.floor(min / 60), m = min % 60;
+  if (h < 24) return m ? `${h}h${pad(m)}` : `${h} hora${h === 1 ? '' : 's'}`;
+  const dd = Math.round(h / 24);
+  return `${dd} dia${dd === 1 ? '' : 's'}`;
+}
+
+/* =========================================================
+   Natural-language date parser (Portuguese)
+   Returns { due, allDay, repeat, at, rest }
+   ========================================================= */
+function parseWhen(input, now = new Date()) {
+  const orig = input.normalize('NFC');
+  let n = fold(orig);
+  const cut = [];
+  const take = re => {
+    const m = re.exec(n);
+    if (!m) return null;
+    cut.push([m.index, m.index + m[0].length]);
+    n = n.slice(0, m.index) + ' '.repeat(m[0].length) + n.slice(m.index + m[0].length);
+    return m;
+  };
+  const WDS = '(domingo|segunda|terca|quarta|quinta|sexta|sabado)';
+  const PERIOD = '(?:\\s+(?:da|de|pela)\\s+(manha|tarde|noite|madrugada))?';
+
+  let rel = null, day = null, hh = null, mm = 0, repeat = null, midnight = false, m;
+
+  // --- repetition ---
+  if (take(/\b(?:todos os dias|todo dia|todo santo dia|diariamente)\b/)) repeat = 'daily';
+  else if (take(/\b(?:nos |em |todos os )?dias uteis\b|\bde segunda a sexta(?:[- ]feira)?\b/)) repeat = 'weekdays';
+  else if ((m = take(new RegExp('\\b(?:toda|todas as|todo|todos os)\\s+' + WDS + 's?(?:[- ]feiras?)?\\b')))) { repeat = 'weekly'; day = { wd: WD[m[1]] }; }
+  else if (take(/\b(?:toda semana|todas as semanas|semanalmente)\b/)) repeat = 'weekly';
+  else if (take(/\b(?:todo mes|todos os meses|mensalmente)\b/)) repeat = 'monthly';
+
+  // --- relative ("daqui a 20 minutos", "em 2 horas", "meia hora") ---
+  const numRe = '(\\d+(?:[.,]\\d+)?|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|quinze|vinte|trinta|quarenta|cinquenta|meia)';
+  m = take(new RegExp('\\b(?:daqui a|daqui|dentro de|em|apos|depois de|daqui uns|daqui umas)\\s+' + numRe + '\\s*(minutos?|mins?|m|horas?|hrs?|h|dias?|semanas?)(\\s+e\\s+meia)?\\b'));
+  if (m) {
+    let v = NUM[m[1]] ?? parseFloat(m[1].replace(',', '.'));
+    if (m[3]) v += 0.5;
+    const u = m[2][0];
+    rel = v * (u === 'm' ? 6e4 : u === 'h' ? 36e5 : u === 'd' ? DAY : 7 * DAY);
+  } else if (take(/\b(?:daqui a pouco|daqui a pouquinho|ja ja|logo mais)\b/)) {
+    rel = 15 * 6e4;
+  }
+
+  if (rel === null) {
+    // --- day ---
+    if (take(/\bdepois de amanha\b/)) day = { off: 2 };
+    else if (take(/\bamanha\b/)) day = { off: 1 };
+    else if (take(/\b(?:hoje|hj)\b/)) day = { off: 0 };
+    else if (take(/\b(?:esta|nesta|essa|nessa) noite\b/)) { day = { off: 0 }; hh = 20; }
+    if (!day) {
+      if ((m = take(/\b(?:(?:no |para o |pro )?dia\s+)?(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/)))
+        day = { d: +m[1], mo: +m[2] - 1, y: m[3] ? (+m[3] < 100 ? 2000 + +m[3] : +m[3]) : null };
+      else if ((m = take(/\b(?:(?:no |para o |pro )?dia\s+)?(\d{1,2})\s+de\s+(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)(?:\s+de\s+(\d{4}))?\b/)))
+        day = { d: +m[1], mo: MONTHS[m[2]], y: m[3] ? +m[3] : null };
+      else if ((m = take(/\b(?:(?:no |para o |pro )?dia)\s+(\d{1,2})\b(?!\s*(?:h\b|:|horas?\b))/)))
+        day = { d: +m[1], mo: null, y: null };
+      else if ((m = take(new RegExp('\\b(?:(?:na|no|nesta|neste|nessa|nesse|esta|este|essa|esse|para|pra)\\s+)?(?:(proxima|proximo)\\s+)?' + WDS + '(?:[- ]feira)?(?:\\s+que vem)?\\b'))))
+        day = { wd: WD[m[2]], next: !!m[1] || /que vem/.test(m[0]) };
+    }
+
+    // --- time ---
+    let period = null, bare = false;
+    if ((m = take(/\b(?:(?:ao|as|a)\s+)?(meio[- ]dia|meia[- ]noite)(\s+e\s+meia)?\b/))) {
+      hh = m[1].startsWith('meio') ? 12 : 0; mm = m[2] ? 30 : 0; midnight = hh === 0;
+    } else if ((m = take(new RegExp('(?:\\b(?:as|a|pelas?|ate as|por volta das?)\\s+)?\\b(\\d{1,2})(?::|h)(\\d{2})\\s*(?:h|hs|horas?)?' + PERIOD + '\\b')))) {
+      hh = +m[1]; mm = +m[2]; period = m[3];
+    } else if ((m = take(new RegExp('(?:\\b(?:as|a|pelas?|ate as|por volta das?)\\s+)?\\b(\\d{1,2})\\s*(?:h|hs|hrs?|horas?)\\b(\\s+e\\s+meia)?' + PERIOD)))) {
+      hh = +m[1]; mm = m[2] ? 30 : 0; period = m[3];
+    } else if ((m = take(new RegExp('\\b(?:as|pelas?|ate as|por volta das?)\\s+(\\d{1,2})\\b(\\s+e\\s+meia)?' + PERIOD)))) {
+      hh = +m[1]; mm = m[2] ? 30 : 0; period = m[3]; bare = !period;
+    } else if ((m = take(/\b(\d{1,2})(\s+e\s+meia)?\s+(?:da|de)\s+(manha|tarde|noite|madrugada)\b/))) {
+      hh = +m[1]; mm = m[2] ? 30 : 0; period = m[3];
+    } else if ((m = take(/\b(?:de|a|pela|na|nesta|esta|hoje a|logo de)\s+(manha|tarde|noite|madrugada)(?:zinha)?\b|\bcedo\b/))) {
+      const p = m[1] || 'cedo';
+      hh = { manha: 9, cedo: 8, tarde: 15, noite: 20, madrugada: 3 }[p];
+    }
+    if (hh !== null && period) {
+      if ((period === 'tarde' || period === 'noite') && hh < 12) hh += 12;
+      if (period === 'manha' && hh === 12) hh = 12;
+    } else if (hh !== null && bare && hh >= 1 && hh <= 7) {
+      hh += 12; // "às 3" in everyday speech usually means 15h
+    }
+    if (hh !== null && (hh > 23 || mm > 59)) { hh = null; mm = 0; }
+  }
+
+  // --- resolve to a timestamp ---
+  let due = null, allDay = false, at = null;
+  if (rel !== null) {
+    due = now.getTime() + rel;
+  } else {
+    const today = startOfDay(now);
+    let base = null, flexible = false;
+    if (day) {
+      if ('off' in day) base = addDays(today, day.off);
+      else if ('wd' in day) {
+        let diff = (day.wd - now.getDay() + 7) % 7;
+        if (diff === 0 && day.next) diff = 7;
+        base = addDays(today, diff);
+        flexible = diff === 0;
+      } else {
+        const y = day.y ?? now.getFullYear();
+        const mo = day.mo ?? now.getMonth();
+        let dt = new Date(y, mo, day.d);
+        if (dt < today && day.y == null) dt = day.mo == null ? new Date(y, mo + 1, day.d) : new Date(y + 1, mo, day.d);
+        base = dt;
+      }
+    }
+    if (!base && (hh !== null || repeat)) { base = today; flexible = true; }
+
+    if (base) {
+      if (hh === null && !repeat) {
+        allDay = true;
+        const d = new Date(base); d.setHours(9, 0, 0, 0);
+        due = d.getTime();
+      } else {
+        if (hh === null) { hh = 9; mm = 0; }
+        const d = new Date(base); d.setHours(hh, mm, 0, 0);
+        if (midnight) d.setDate(d.getDate() + 1);
+        due = d.getTime();
+        if (repeat) {
+          at = { h: hh, m: mm };
+          if (repeat === 'weekdays') { while (due <= now.getTime() || [0, 6].includes(new Date(due).getDay())) due = addDays(due, 1).getTime(); }
+          else if (due <= now.getTime()) due = nextOccurrence({ due, repeat, at }, now.getTime());
+        } else if (flexible && due <= now.getTime()) {
+          due = addDays(due, day && 'wd' in day ? 7 : 1).getTime();
+        }
+      }
+    }
+  }
+
+  // --- leftover text ---
+  let rest = '';
+  let i = 0;
+  cut.sort((a, b) => a[0] - b[0]).forEach(([a, b]) => { rest += orig.slice(i, a) + ' '; i = b; });
+  rest += orig.slice(i);
+  return { due, allDay, repeat, at, rest: rest.replace(/\s+/g, ' ').trim() };
+}
+
+function nextOccurrence(t, after = Date.now()) {
+  let d = new Date(t.due);
+  const step = () => {
+    if (t.repeat === 'daily') d.setDate(d.getDate() + 1);
+    else if (t.repeat === 'weekly') d.setDate(d.getDate() + 7);
+    else if (t.repeat === 'monthly') d.setMonth(d.getMonth() + 1);
+    else if (t.repeat === 'weekdays') { do d.setDate(d.getDate() + 1); while (d.getDay() === 0 || d.getDay() === 6); }
+    if (t.at) d.setHours(t.at.h, t.at.m, 0, 0);
+  };
+  step();
+  let guard = 0;
+  while (d.getTime() <= after && guard++ < 1000) step();
+  return d.getTime();
+}
+
+/* Strip command words from what's left of the sentence to get a clean title */
+const ADD_PREFIX = /^(?:(?:ei|ok|oi|ola)[,!]?\s+)?(?:jarvis[,!:]?\s*)?(?:por favor[,]?\s+)?(?:(?:me\s+)?lembr(?:a|e|ar)(?:-me|\s+me)?|adiciona(?:r)?|anota(?:r)?|anote|coloca(?:r)?|bota(?:r)?|cria(?:r)?\s+(?:uma\s+)?tarefa|nova tarefa|tarefa|agenda(?:r)?|marca(?:r)?|preciso|tenho que|tenho de|nao (?:me )?deixa (?:eu )?esquecer)\b[:,]?\s*/;
+function cleanTitle(s) {
+  let t = s.replace(/\s+/g, ' ').trim();
+  const strip = re => { const m = re.exec(fold(t)); if (m) t = (t.slice(0, m.index) + t.slice(m.index + m[0].length)).trim(); return !!m; };
+  strip(ADD_PREFIX);
+  strip(/^(?:de|que|para|pra|do|da|em|a|o)\s+/);
+  strip(/^(?:eu\s+)?(?:tenho que|preciso|devo)\s+/);
+  strip(/^por favor[,]?\s+/);
+  strip(/[,]?\s*(?:por favor|jarvis)[.!?]*$/);
+  for (let k = 0; k < 4; k++) if (!strip(/[\s,;:.!-]*\b(?:de|as|a|para|pra|no|na|e|em|que|ate|la|pelas?|por volta|o|do|da)\b[\s,;:.!-]*$/)) break;
+  t = t.replace(/[\s,;:-]+$/, '').replace(/^[\s,;:-]+/, '');
+  return cap(t);
+}
+
+/* =========================================================
+   Platform access (every capability may be missing)
+   ========================================================= */
+function use(name) {
+  try { return window.claude && window.claude.use ? Promise.resolve(window.claude.use(name)).catch(() => null) : Promise.resolve(null); }
+  catch (e) { return Promise.resolve(null); }
+}
+const DAY = 864e5;
+const CAL = 'Google Calendar';
+let mcp = null, sample = null, tts = null, dictation = null, desktop = null;
+let inApp = false, canUseTools = false;
+
+/* =========================================================
+   State and storage
+   ========================================================= */
+const STORE_KEY = 'jarvis.app.v1';
+function defaults() {
+  return {
+    tasks: [], nextId: 1, onboarded: false, updatedAt: 0,
+    settings: { name: '', voice: true, sound: true, evAlert: true, blenderPath: '', robloxPath: '' },
+  };
+}
+function normalize(s) {
+  const d = defaults();
+  if (!s || !Array.isArray(s.tasks)) return d;
+  return Object.assign(d, JSON.parse(JSON.stringify(s)), { settings: Object.assign(d.settings, s.settings || {}) });
+}
+function loadLocal() {
+  try { return normalize(JSON.parse(localStorage.getItem(STORE_KEY))); } catch (e) { return defaults(); }
+}
+let state = loadLocal();
+const bootTime = Date.now();
+const bootUpdatedAt = state.updatedAt;
+
+let dbDoc = null, dbTimer = null, dbBusy = false, dbAgain = false;
+function save() {
+  state.updatedAt = Date.now();
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* storage may be blocked */ }
+  if (dbDoc) { clearTimeout(dbTimer); dbTimer = setTimeout(flushDb, 1200); }
+}
+async function flushDb() {
+  if (!dbDoc) return;
+  if (dbBusy) { dbAgain = true; return; }
+  dbBusy = true;
+  try { await dbDoc.set(JSON.parse(JSON.stringify(state))); }
+  catch (e) { if (e && e.code === 'quota_exceeded') toast('Não consegui salvar na sua conta: espaço cheio.'); }
+  dbBusy = false;
+  if (dbAgain) { dbAgain = false; flushDb(); }
+}
+async function initDb() {
+  const db = await use('db');
+  const user = await use('user');
+  const uid = user ? await Promise.resolve(user.id()).catch(() => null) : null;
+  if (!db || !uid) return;
+  try {
+    dbDoc = db.doc('data/users/' + uid + '/jarvis');
+    const snap = await dbDoc.get();
+    const remote = snap.exists ? normalize(snap.data()) : null;
+    if (remote && remote.updatedAt > bootUpdatedAt) {
+      // keep anything created in this session before the account copy arrived
+      const fresh = state.tasks.filter(t => t.created >= bootTime && !remote.tasks.some(r => r.created === t.created && r.title === t.title));
+      const keepName = !remote.settings.name && state.settings.name;
+      state = remote;
+      for (const t of fresh) { t.id = state.nextId++; state.tasks.push(t); }
+      if (keepName) { state.settings.name = keepName; state.onboarded = true; }
+      if (state.onboarded) awaitingName = false;
+      try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
+      if (fresh.length || keepName) save();
+      render();
+    } else if (state.updatedAt) {
+      flushDb();
+    }
+  } catch (e) { dbDoc = null; }
+}
+
+/* =========================================================
+   Tasks
+   ========================================================= */
+function addTask({ title, due = null, allDay = false, repeat = null, at = null }) {
+  const now = Date.now();
+  const t = { id: state.nextId++, title, due, allDay, repeat, at, done: false, doneAt: null, created: now, notified: due ? due <= now && allDay : false };
+  if (repeat && due && !at) { const d = new Date(due); t.at = { h: d.getHours(), m: d.getMinutes() }; }
+  state.tasks.push(t);
+  save(); render();
+  return t;
+}
+function completeTask(t) {
+  if (t.repeat && t.due) { t.due = nextOccurrence(t); t.notified = false; save(); render(); return `Feito. A próxima é ${fmtDue(t)}.`; }
+  t.done = true; t.doneAt = Date.now(); save(); render();
+  return null;
+}
+function removeTask(t) { state.tasks = state.tasks.filter(x => x !== t); save(); render(); }
+function snooze(t, minutes) { t.due = Date.now() + minutes * 6e4; t.allDay = false; t.notified = false; save(); render(); }
+function pendingSorted() {
+  return state.tasks.filter(t => !t.done).sort((a, b) => {
+    if (a.due && b.due) return a.due - b.due;
+    if (a.due) return -1;
+    if (b.due) return 1;
+    return a.created - b.created;
+  });
+}
+function isLate(t, now = Date.now()) {
+  if (!t.due || t.done) return false;
+  return t.allDay ? startOfDay(t.due) < startOfDay(now) : t.due < now;
+}
+function findTask(ref, list = pendingSorted()) {
+  const q = fold(String(ref)).replace(/^(?:a|o|tarefa|lembrete|de|do|da|numero|n[oº]?\.?|#)\s+/g, '').replace(/[#.!?]/g, '').trim();
+  if (!q) return null;
+  if (/^(?:ultima|ultimo)$/.test(q)) return list[list.length - 1] || null;
+  if (/^(?:primeira|primeiro|proxima|proximo)$/.test(q)) return list[0] || null;
+  if (/^\d+$/.test(q)) return list[+q - 1] || null;
+  const words = q.split(/\s+/).filter(w => w.length > 2 && !['que', 'para', 'pra', 'com', 'dos', 'das'].includes(w));
+  let best = null, bestScore = 0;
+  for (const t of list) {
+    const ft = fold(t.title);
+    if (ft === q) return t;
+    let score = ft.includes(q) ? 10 : 0;
+    for (const w of words) if (ft.includes(w)) score += w.length;
+    if (score > bestScore) { best = t; bestScore = score; }
+  }
+  return best;
+}
+
+/* =========================================================
+   Google Calendar
+   ========================================================= */
+let events = [], calState = 'loading', calUnsub = null, calWindowDay = null, calStored = null;
+const alertedEvents = new Set(JSON.parse(localStorage.getItem('jarvis.alerted') || '[]'));
+function isoLocal(d) {
+  d = new Date(d);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:00`;
+}
+function parseGDate(x) {
+  if (!x) return null;
+  if (x.dateTime) return { ts: new Date(x.dateTime).getTime(), allDay: false };
+  if (x.date) { const [y, m, d] = x.date.split('-').map(Number); return { ts: new Date(y, m - 1, d).getTime(), allDay: true }; }
+  return null;
+}
+function toEvents(payload) {
+  const list = payload && Array.isArray(payload.events) ? payload.events : [];
+  return list.filter(e => e && e.status !== 'cancelled').map(e => {
+    const s = parseGDate(e.start), en = parseGDate(e.end);
+    return {
+      id: String(e.id || ''), title: String(e.summary || '(sem título)'), location: e.location ? String(e.location) : '',
+      start: s ? s.ts : null, end: en ? en.ts : null, allDay: s ? s.allDay : false,
+      link: typeof e.htmlLink === 'string' && e.htmlLink.startsWith('https://') ? e.htmlLink : '',
+    };
+  }).filter(e => e.start !== null).sort((a, b) => a.start - b.start);
+}
+function watchCalendar() {
+  if (!mcp) return;
+  const today = startOfDay(Date.now());
+  calWindowDay = today.getTime();
+  if (calUnsub) calUnsub();
+  calUnsub = mcp.watchTool(CAL, 'list_events',
+    { startTime: isoLocal(today), endTime: isoLocal(addDays(today, 8)), orderBy: 'startTime', pageSize: 100 },
+    ev => {
+      if (ev.type === 'data') {
+        events = toEvents(ev.result.payload);
+        calState = 'ok';
+        calStored = ev.result.cache ? ev.result.cache.storedAt : Date.now();
+      } else {
+        const c = ev.error && ev.error.code;
+        if (['needs_reauth', 'server_not_connected', 'blocked_by_policy', 'not_in_manifest', 'not_granted', 'capability_disabled', 'selection_required'].includes(c)) events = [];
+        calState = c || 'upstream_error';
+      }
+      renderEvents();
+    },
+    { refetchInterval: 5 * 60 * 1000, cache: { staleTime: 60 * 1000, gcTime: 24 * 3600 * 1000 } });
+}
+const CAL_ERR = {
+  needs_reauth: 'Reconecte o Google Agenda em claude.ai → Configurações → Conectores.',
+  server_not_connected: 'Adicione o Google Agenda em claude.ai → Configurações → Conectores.',
+  selection_required: 'Escolha qual conta do Google Agenda usar no aviso do Claude.',
+  not_in_manifest: 'Você não liberou a agenda para o Jarvis. Clique em ↻ para tentar de novo.',
+  approval_required: 'O Jarvis precisa da sua aprovação para ler a agenda. Clique em ↻.',
+  blocked_by_policy: 'Sua organização bloqueou o acesso à agenda.',
+  not_granted: 'A agenda não está disponível nesta janela.',
+  capability_disabled: 'A agenda não está disponível nesta janela.',
+  server_unavailable: 'O Google Agenda não respondeu agora. Tento de novo sozinho.',
+};
+async function refreshCalendar(explicit) {
+  if (!mcp) return;
+  try {
+    const r = await mcp.callTool(CAL, 'list_events',
+      { startTime: isoLocal(startOfDay(Date.now())), endTime: isoLocal(addDays(startOfDay(Date.now()), 8)), orderBy: 'startTime', pageSize: 100 },
+      { cache: { refresh: true, staleTime: 60 * 1000, gcTime: 24 * 3600 * 1000 } });
+    events = toEvents(r.payload); calState = 'ok'; calStored = Date.now();
+  } catch (e) {
+    calState = (e && e.code) || 'upstream_error';
+    if (explicit && CAL_ERR[calState]) toast(CAL_ERR[calState]);
+  }
+  renderEvents();
+}
+async function listEventsRange(from, to) {
+  if (!mcp) throw new Error('Google Agenda indisponível');
+  const r = await mcp.callTool(CAL, 'list_events', { startTime: isoLocal(from), endTime: isoLocal(to), orderBy: 'startTime', pageSize: 100 },
+    { cache: { staleTime: 60 * 1000, gcTime: 10 * 60 * 1000 } });
+  return toEvents(r.payload);
+}
+async function createEvent({ title, start, end, allDay = false, location = '', description = '' }) {
+  if (!mcp) throw new Error('Google Agenda indisponível');
+  const input = { summary: title, startTime: isoLocal(start), endTime: isoLocal(end) };
+  if (allDay) {
+    const s0 = startOfDay(start), e0 = startOfDay(end || start);
+    input.allDay = true;
+    input.startTime = isoLocal(s0);
+    input.endTime = isoLocal(e0 > s0 ? e0 : addDays(s0, 1));
+  }
+  if (location) input.location = location;
+  if (description) input.description = description;
+  const r = await mcp.callTool(CAL, 'create_event', input);
+  const p = r.payload || {};
+  mcp.invalidate(CAL, 'list_events').catch(() => {});
+  setTimeout(() => refreshCalendar(false), 800);
+  return { id: p.id ? String(p.id) : '', link: typeof p.htmlLink === 'string' && p.htmlLink.startsWith('https://') ? p.htmlLink : '' };
+}
+async function deleteEvent(id) {
+  await mcp.callTool(CAL, 'delete_event', { eventId: id });
+  mcp.invalidate(CAL, 'list_events').catch(() => {});
+  setTimeout(() => refreshCalendar(false), 800);
+}
+function fmtEventWhen(e) {
+  const d = new Date(e.start);
+  return e.allDay ? `${fmtDay(d)} (dia todo)` : `${fmtDay(d)} às ${fmtTime(d)}`;
+}
+function eventsOn(dayTs) {
+  const a = startOfDay(dayTs).getTime(), b = addDays(a, 1).getTime();
+  return events.filter(e => e.start < b && (e.end || e.start + 1) > a && !(e.allDay && e.end && e.end <= a));
+}
+
+/* =========================================================
+   Conversation
+   ========================================================= */
+let awaitingName = false;
+const logEl = document.getElementById('log');
+const chatHistory = [];
+
+function addMsg(who, html, speakText) {
+  const div = document.createElement('div');
+  div.className = 'msg ' + who;
+  div.innerHTML = `<span class="who">${who === 'me' ? 'Você' : 'Jarvis'}</span><div class="body">${html}</div>`;
+  logEl.appendChild(div);
+  logEl.scrollTop = logEl.scrollHeight;
+  if (who === 'jarvis' && speakText !== false) speak(speakText || div.querySelector('.body').textContent);
+  return div;
+}
+function say(text, spoken) { addMsg('jarvis', esc(text), spoken); }
+function you() { return state.settings.name ? `, ${state.settings.name}` : ''; }
+function You() { return state.settings.name ? `${state.settings.name}, ` : ''; }
+function greeting() { const h = new Date().getHours(); return h < 5 ? 'Boa noite' : h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'; }
+function lowerFirst(s) { return /^[A-ZÀ-Ý][a-zà-ÿ]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s; }
+
+function dayRange(filter) {
+  const today = startOfDay(Date.now());
+  if (filter === 'amanha') return [addDays(today, 1), addDays(today, 2), 'amanhã'];
+  if (filter === 'semana') return [today, addDays(today, 7), 'nos próximos 7 dias'];
+  return [today, addDays(today, 1), 'hoje'];
+}
+
+async function agendaReply(filter) {
+  const [from, to, label] = dayRange(filter);
+  if (!mcp) return say('O Google Agenda não está disponível nesta janela.');
+  let list;
+  try { list = await listEventsRange(from, to); }
+  catch (e) { return say(CAL_ERR[e && e.code] || 'Não consegui ler sua agenda agora.'); }
+  if (!list.length) return say(`Nada na sua agenda ${label}${you()}.`);
+  const lis = list.map(e => `<li>${esc(e.allDay ? 'dia todo' : fmtTime(new Date(e.start)))} — ${esc(e.title)}${filter === 'semana' ? ` <span class="dim">(${esc(fmtDay(new Date(e.start)))})</span>` : ''}</li>`).join('');
+  const head = `Na agenda ${label}: ${list.length} compromisso${list.length > 1 ? 's' : ''}.`;
+  addMsg('jarvis', `${esc(head)}<ul>${lis}</ul>`, head + ' ' + list.slice(0, 5).map(e => (e.allDay ? '' : fmtTime(new Date(e.start)) + ', ') + e.title).join('; ') + '.');
+}
+
+function listReply(filter) {
+  const now = Date.now();
+  const all = pendingSorted();
+  const today = startOfDay(now).getTime();
+  let items = all, label = 'pendentes';
+  if (filter === 'hoje') { items = all.filter(t => t.due && startOfDay(t.due) <= today); label = 'para hoje'; }
+  else if (filter === 'amanha') { items = all.filter(t => t.due && startOfDay(t.due).getTime() === addDays(today, 1).getTime()); label = 'para amanhã'; }
+  else if (filter === 'semana') { items = all.filter(t => t.due && t.due < addDays(today, 7).getTime()); label = 'nos próximos 7 dias'; }
+  else if (filter === 'atrasadas') { items = all.filter(t => isLate(t, now)); label = 'atrasadas'; }
+
+  let evHtml = '', evSpoken = '';
+  if ((filter === 'hoje' || filter === 'amanha') && calState === 'ok') {
+    const evs = eventsOn(filter === 'hoje' ? today : addDays(today, 1).getTime());
+    if (evs.length) {
+      evHtml = `<br>Na agenda:<ul>${evs.map(e => `<li>${esc(e.allDay ? 'dia todo' : fmtTime(new Date(e.start)))} — ${esc(e.title)}</li>`).join('')}</ul>`;
+      evSpoken = ` Na agenda: ${evs.slice(0, 4).map(e => (e.allDay ? '' : fmtTime(new Date(e.start)) + ', ') + e.title).join('; ')}.`;
+    }
+  }
+  if (!items.length) {
+    const msg = filter === 'atrasadas' ? `Nada atrasado${you()}. Tudo em dia.` : `Nenhuma tarefa ${label}${you()}.`;
+    return addMsg('jarvis', esc(msg) + evHtml, msg + evSpoken);
+  }
+  const lis = items.map(t => {
+    const n = all.indexOf(t) + 1;
+    return `<li>${n}. ${esc(t.title)}<span class="dim">${esc(t.due ? ' — ' + fmtDue(t) : '')}${isLate(t, now) ? ' (atrasada)' : ''}</span></li>`;
+  }).join('');
+  const head = `${You()}você tem ${items.length} tarefa${items.length > 1 ? 's' : ''} ${label}:`;
+  const spoken = head + ' ' + items.slice(0, 5).map(t => t.title + (t.due ? ', ' + fmtDue(t) : '')).join('; ') + (items.length > 5 ? `; e mais ${items.length - 5}.` : '.') + evSpoken;
+  addMsg('jarvis', `${esc(cap(head))}<ul>${lis}</ul>${evHtml}`, spoken);
+}
+
+const HELP_HTML = `Fale normalmente. Alguns exemplos:
+<ul>
+<li><b>Lembretes:</b> me lembra de tomar remédio daqui a 2 horas · academia toda segunda às 7h</li>
+<li><b>Tarefas:</b> o que tenho hoje? · feito 2 · adia o remédio em 30 minutos · apaga a reunião</li>
+<li><b>Agenda:</b> o que tenho na agenda amanhã? · reunião com a Ana sexta às 15h na agenda</li>
+<li><b>Blender:</b> abre o Blender · cria no Blender uma cidade low poly com 10 prédios</li>
+<li><b>Roblox Studio:</b> abre o Roblox Studio · faz um script de moeda que soma pontos ao encostar</li>
+<li><b>Perguntas:</b> qualquer outra coisa eu pergunto ao Claude</li>
+</ul>Use o 🎙 para falar. No app instalado, Alt+Shift+J me chama de qualquer lugar.`;
+
+const CLAUDE_HINT = /\b(blender|roblox|studio|luau|lua|script|cena|modelo 3d|3d|render|renderiza|personagem|mapa|obby|jogo|animacao|shader|material|textura|explica|traduz|resume|escreve|escreva|redige|ideia|ideias|sugere|sugira|calcula|quanto e|por que|porque|como (?:faco|faz|funciona|eu)|o que e|quem (?:e|foi)|qual (?:e|a|o))\b/;
+const CREATE_VERB = /^(?:cria|crie|criar|faz|faca|fazer|gera|gere|gerar|monta|monte|montar|desenha|desenhe|modela|modele|programa|programe|coda|escreve|escreva|me ajuda|ajuda a|me explica|explica|me diz|me fala)\b/;
+
+async function handle(raw) {
+  const text = raw.trim();
+  if (!text) return;
+  addMsg('me', esc(text), false);
+  stopSpeaking();
+
+  let q = fold(text).replace(/^(?:(?:ei|ok|oi|ola|e ai|fala)[,!]?\s+)?jarvis[,!:.]?\s*/, '').replace(/[,]?\s*jarvis[.!?]*$/, '').replace(/[.!]+$/, '').trim();
+
+  // name
+  let m = /^(?:me chama(?:r)? de|me chame de|pode me chamar de|meu nome e|eu sou o|eu sou a|sou o|sou a)\s+(.+)$/.exec(q);
+  if (m || (awaitingName && q && q.split(/\s+/).length <= 4 && !/\d|lembr|tarefa|amanha|hoje|agenda|blender|roblox|\?/.test(q))) {
+    let name = (m ? text.slice(text.length - m[1].length) : text).replace(/[.!?]+$/, '').trim();
+    if (awaitingName && !m && /^(?:nao|não|pula|tanto faz|deixa|nenhum)/i.test(name)) { awaitingName = false; state.onboarded = true; save(); return say('Tudo bem. Diga "ajuda" quando quiser ver o que eu sei fazer.'); }
+    name = name.split(' ').map(cap).join(' ');
+    state.settings.name = name; state.onboarded = true; awaitingName = false; save();
+    return say(`Prazer, ${name}. Posso cuidar dos seus lembretes, da sua agenda e te ajudar no Blender e no Roblox Studio. Diga "ajuda" para ver exemplos.`);
+  }
+  awaitingName = false;
+
+  if (!q || /^(?:oi|ola|e ai|eai|bom dia|boa tarde|boa noite|hey|fala|opa|alo)$/.test(q)) {
+    const today = startOfDay(Date.now()).getTime();
+    const n = pendingSorted().filter(t => t.due && startOfDay(t.due) <= today).length;
+    const ev = calState === 'ok' ? eventsOn(today).filter(e => e.allDay || e.start > Date.now()).length : 0;
+    const parts = [];
+    if (n) parts.push(`${n} tarefa${n > 1 ? 's' : ''}`);
+    if (ev) parts.push(`${ev} compromisso${ev > 1 ? 's' : ''} na agenda`);
+    return say(`${greeting()}${you()}. ${parts.length ? `Hoje você tem ${parts.join(' e ')}.` : 'Nada marcado para hoje.'} Em que posso ajudar?`);
+  }
+  if (/^(?:obrigad|valeu|vlw|brigad|thanks)/.test(q)) return say(`Às ordens${you()}.`);
+  if (/^(?:ajuda|help|comandos|o que (?:voce )?(?:sabe|pode|consegue) fazer)/.test(q)) return addMsg('jarvis', HELP_HTML, 'Fale normalmente: posso criar lembretes, ler e marcar na sua agenda, e te ajudar no Blender e no Roblox Studio. Os exemplos estão na tela.');
+  if (/que horas (?:sao|e)|^horas$/.test(q)) return say(`São ${fmtTime(new Date())}${you()}.`);
+  if (/que dia (?:e )?hoje|qual (?:e )?a data/.test(q)) return say(`Hoje é ${new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}.`);
+
+  // open programs
+  m = /^(?:abre|abra|abrir|inicia|inicie|iniciar|liga|ligue|executa|roda|rode)\s+(?:o\s+|a\s+)?(blender|roblox(?:\s+studio)?|studio|pasta(?:\s+do jarvis)?)\b\s*$/.exec(q);
+  if (m) {
+    if (m[1] === 'blender') return openBlender();
+    if (/^pasta/.test(m[1])) return openJarvisFolder();
+    return openRoblox();
+  }
+
+  // agenda queries
+  if (/\b(?:agenda|calendario|compromissos?|reunioes)\b/.test(q) && /^(?:o que|quais|qual|tenho|tem|como|mostra|ver|minha|meus|meu|e a|e amanha|e hoje|lista)/.test(q) && !/\b(?:marca|coloca|cria|adiciona|bota|agenda(?:r)? (?:uma|um))\b/.test(q)) {
+    return agendaReply(/semana/.test(q) ? 'semana' : /amanha/.test(q) ? 'amanha' : 'hoje');
+  }
+
+  // create on calendar: "... na agenda" / "no calendário"
+  if (/\b(?:na (?:minha )?agenda|no (?:meu )?calendario|no google(?: agenda)?)\b/.test(q) && !/\?\s*$/.test(text)) {
+    return addToCalendarLocal(text);
+  }
+
+  // list tasks
+  if (/^(?:o que (?:eu )?(?:tenho|tem|falta)|quais (?:sao )?(?:as )?(?:minhas )?tarefas|minhas tarefas|tarefas|lista|listar|mostra|mostrar|meus lembretes|lembretes|pendencias|tem algo|tenho algo|e (?:hoje|amanha))/.test(q) && !/\b(?:lembr[ae] de|daqui|as \d)/.test(q) && !CLAUDE_HINT.test(q)) {
+    const filter = /atrasad/.test(q) ? 'atrasadas' : /amanha/.test(q) ? 'amanha' : /hoje|hj/.test(q) ? 'hoje' : /semana/.test(q) ? 'semana' : null;
+    return listReply(filter);
+  }
+
+  if (/^(?:limpa|limpar|apaga|apagar|remove|remover)\s+(?:as\s+|todas as\s+|os\s+)?(?:tarefas\s+)?(?:concluidas|feitas|prontas|finalizadas|completas)/.test(q)) {
+    const n = state.tasks.filter(t => t.done).length;
+    state.tasks = state.tasks.filter(t => !t.done); save(); render();
+    return say(n ? `Pronto, removi ${n} tarefa${n > 1 ? 's' : ''} concluída${n > 1 ? 's' : ''}.` : 'Não havia nada concluído para limpar.');
+  }
+
+  m = /^(?:conclui|concluir|concluido|concluida|feito|feita|fiz|terminei|finalizei|marca(?:r)? como (?:feit[ao]|concluid[ao])|ja fiz|check)\s*(?:a |o |com )?(.*)$/.exec(q);
+  if (m && (m[1] || /^(?:feito|feita|fiz|ja fiz|conclui|terminei)$/.test(q))) {
+    const t = m[1] ? findTask(m[1]) : lastFired;
+    if (!t || t.done) return say(`Não achei essa tarefa${you()}. Diga "minhas tarefas" para ver a lista com os números.`);
+    const extra = completeTask(t);
+    return say(extra ? `${t.title}: ${extra}` : `Marquei como feito: ${t.title}.`);
+  }
+
+  m = /^(?:apaga|apagar|apague|remove|remover|remova|deleta|deletar|exclui|excluir|exclua|cancela|cancelar|cancele|esquece|esqueca|tira|tirar)\s+(?:a |o |tarefa |lembrete |o lembrete |a tarefa |de |do |da )?(.+)$/.exec(q);
+  if (m && !CLAUDE_HINT.test(q)) {
+    const t = findTask(m[1]) || findTask(m[1], state.tasks.filter(x => x.done));
+    if (!t) return say(`Não achei "${m[1]}" na sua lista de tarefas.`);
+    removeTask(t);
+    return say(`Apaguei: ${t.title}.`);
+  }
+
+  m = /^(?:adia|adiar|adie|muda|mudar|mude|passa|passar|joga|jogar|remarca|remarcar|empurra)\s+(?:a |o |tarefa |lembrete )?(.*)$/.exec(q);
+  if (m && !CLAUDE_HINT.test(q)) {
+    const p = parseWhen(m[1]);
+    const ref = p.rest.replace(/\b(?:para|pra|por|em)\s*$/i, '').trim();
+    const t = ref ? findTask(ref) : lastFired;
+    if (!t) return say('Qual tarefa? Por exemplo: "adia o remédio em 30 minutos".');
+    if (p.due) { t.due = p.due; t.allDay = p.allDay; } else { t.due = Date.now() + 10 * 6e4; t.allDay = false; }
+    t.notified = false; save(); render();
+    return say(`Combinado. ${t.title} ficou para ${fmtDue(t)}.`);
+  }
+
+  // anything creative, about the programs, or a question goes to Claude
+  if (/\?\s*$/.test(text) || CLAUDE_HINT.test(q) || CREATE_VERB.test(q)) {
+    if (sample) return askClaude(text);
+    return say(`Para isso eu preciso do Claude, que não está disponível nesta janela${you()}. Abra o Jarvis pelo Claude e libere o acesso quando ele pedir.`);
+  }
+
+  // default: a task
+  const p = parseWhen(text);
+  const title = cleanTitle(p.rest);
+  if (!title) return say('Lembrar do quê? Diga, por exemplo: "me lembra de tomar remédio às 22h".');
+  const t = addTask({ title, due: p.due, allDay: p.allDay, repeat: p.repeat, at: p.at });
+  return say(taskAddedText(t));
+}
+function taskAddedText(t) {
+  if (!t.due) return `Anotado: ${t.title}. Sem data; me diga quando, se quiser que eu avise.`;
+  const rep = t.repeat ? ` (${REPEAT_LABEL[t.repeat]})` : '';
+  if (t.allDay) return `Anotado: ${t.title}, para ${fmtDue(t)}${rep}.`;
+  const delta = t.due - Date.now();
+  if (delta < 0) return `Anotado: ${t.title}, ${fmtDue(t)}. Esse horário já passou, então ficou como atrasada.`;
+  const soon = delta < 6 * 36e5 ? ` (daqui a ${fmtDelta(delta)})` : '';
+  return `Pode deixar${you()}. Vou te lembrar de ${lowerFirst(t.title)} ${fmtDue(t)}${soon}${rep}.`;
+}
+
+async function addToCalendarLocal(text) {
+  const cleaned = text.replace(/\b(?:na (?:minha )?agenda|no (?:meu )?calend[aá]rio|no google(?: agenda)?)\b/gi, ' ');
+  const p = parseWhen(cleaned);
+  let title = cleanTitle(p.rest.replace(/^\s*(?:coloca(?:r)?|bota(?:r)?|p[oõ]e|adiciona(?:r)?|cria(?:r)?|marca(?:r)?|agenda(?:r)?)\s+(?:uma?\s+)?(?:evento|compromisso)?\s*/i, ''));
+  if (!title || !p.due) {
+    if (sample) return askClaude(text);
+    return say('Preciso do que é e de quando. Ex.: "dentista sexta às 14h na agenda".');
+  }
+  if (!mcp) return say('O Google Agenda não está disponível nesta janela. Anotei como tarefa.') || addTask({ title, due: p.due, allDay: p.allDay });
+  if (p.repeat) { if (sample) return askClaude(text); }
+  const start = new Date(p.due);
+  const end = p.allDay ? start : new Date(p.due + 60 * 6e4);
+  const pending = addMsg('jarvis', esc(`Colocando "${title}" na agenda…`), false);
+  try {
+    const r = await createEvent({ title, start, end, allDay: p.allDay });
+    pending.remove();
+    eventCard({ title, when: p.allDay ? `${fmtDay(start)} (dia todo)` : `${fmtDay(start)}, ${fmtTime(start)} às ${fmtTime(end)}`, id: r.id, link: r.link });
+    speak(`Marquei na sua agenda: ${title}, ${p.allDay ? fmtDay(start) : fmtDay(start) + ' às ' + fmtTime(start)}.`);
+  } catch (e) {
+    pending.remove();
+    say(e && e.code === 'approval_required' ? 'Preciso da sua aprovação para mexer na agenda. Tente de novo e clique em Permitir.' : (CAL_ERR[e && e.code] || 'Não consegui criar o evento agora.'));
+  }
+}
+
+function eventCard({ title, when, id, link }) {
+  const card = document.createElement('div');
+  card.className = 'card';
+  card.innerHTML = `<header><span class="kind cal">Google Agenda</span><span class="ttl"></span></header><div class="steps"></div><div class="bar"></div>`;
+  card.querySelector('.ttl').textContent = title;
+  card.querySelector('.steps').textContent = `Marcado: ${when}`;
+  const bar = card.querySelector('.bar');
+  if (link) { const a = document.createElement('a'); a.href = link; a.target = '_blank'; a.rel = 'noopener'; a.className = 'btn small ghost'; a.textContent = 'Abrir no Google Agenda'; bar.append(a); }
+  if (id) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn small ghost'; b.textContent = 'Desfazer';
+    b.onclick = async () => {
+      b.disabled = true;
+      try { await deleteEvent(id); card.querySelector('.steps').textContent = 'Removido da agenda.'; b.remove(); }
+      catch (e) { b.disabled = false; toast('Não consegui remover. Tente pelo Google Agenda.'); }
+    };
+    bar.append(b);
+  }
+  logEl.appendChild(card);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+/* =========================================================
+   Claude (the brain for anything beyond the basics)
+   ========================================================= */
+let claudeCtl = null;
+const orb = document.getElementById('orb');
+const stopBtn = document.getElementById('stopBtn');
+stopBtn.onclick = () => { if (claudeCtl) claudeCtl.abort(); stopSpeaking(); };
+
+function contextPrompt() {
+  const now = new Date();
+  const tasks = pendingSorted().slice(0, 30).map((t, i) => `${i + 1}. ${t.title}${t.due ? ' — ' + fmtDue(t) : ''}${t.repeat ? ' (' + REPEAT_LABEL[t.repeat] + ')' : ''}`).join('\n') || '(nenhuma)';
+  const evs = calState === 'ok' ? events.slice(0, 25).map(e => `- ${fmtEventWhen(e)}: ${e.title}`).join('\n') || '(nenhum nos próximos 7 dias)' : '(agenda indisponível)';
+  return `Você é o Jarvis, assistente pessoal${state.settings.name ? ' de ' + state.settings.name : ''}. Responda sempre em português do Brasil, curto e direto (no máximo 3 frases), com tom cordial de mordomo. Agora é ${now.toLocaleString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })}.
+
+O que você pode fazer, sempre pelas ferramentas (nunca diga que fez algo sem chamar a ferramenta):
+- Tarefas e lembretes: adicionar_tarefa, concluir_tarefa.
+- Google Agenda: listar_agenda, criar_evento (datas em hora local, formato AAAA-MM-DDTHH:MM:SS).
+- Blender: preparar_script_blender. Escreva Python (bpy) para Blender 4.x que monte a cena do zero: apague os objetos existentes, crie os objetos, materiais (Principled BSDF com cores), uma câmera apontada para a cena e luz. Use só bpy, mathutils, math e random; nada de arquivos externos, rede, os ou subprocess. O usuário revisa e aperta "Rodar no Blender"; a cena abre no Blender e é salva como .blend.
+- Roblox Studio: preparar_script_roblox. Escreva Luau moderno (task.wait, game:GetService, nada de wait() solto). Diga em qual serviço o script vai (ServerScriptService, StarterPlayerScripts, dentro de uma Part etc.) e se precisa criar Parts ou RemoteEvents antes. Prefira scripts que criem as próprias peças pelo código quando fizer sentido, para funcionar só colando.
+- abrir_programa: abre o Blender ou o Roblox Studio.
+Nunca coloque código no texto da resposta: código vai só nas ferramentas. Depois de usar uma ferramenta, confirme em uma frase.
+
+Tarefas pendentes:
+${tasks}
+
+Agenda dos próximos dias:
+${evs}`;
+}
+
+function claudeTools() {
+  return [
+    {
+      name: 'adicionar_tarefa',
+      description: 'Cria uma tarefa ou lembrete no Jarvis. Retorna a tarefa criada.',
+      inputSchema: { type: 'object', properties: {
+        titulo: { type: 'string', description: 'O que lembrar, curto, começando com verbo quando der.' },
+        quando: { type: 'string', description: 'Opcional. Data e hora local AAAA-MM-DDTHH:MM:SS, ou só AAAA-MM-DD para o dia todo.' },
+        repetir: { type: 'string', enum: ['daily', 'weekdays', 'weekly', 'monthly'], description: 'Opcional.' },
+      }, required: ['titulo'] },
+      execute(input) {
+        const title = cap(String(input.titulo || '').trim()).slice(0, 200);
+        if (!title) throw new Error('titulo vazio');
+        let due = null, allDay = false;
+        const w = String(input.quando || '');
+        if (/^\d{4}-\d{2}-\d{2}$/.test(w)) { const [y, mo, d] = w.split('-').map(Number); due = new Date(y, mo - 1, d, 9).getTime(); allDay = true; }
+        else if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(w)) { const [dd, tt] = w.split('T'); const [y, mo, d] = dd.split('-').map(Number); const [h, mi] = tt.split(':').map(Number); due = new Date(y, mo - 1, d, h, mi).getTime(); }
+        const repeat = ['daily', 'weekdays', 'weekly', 'monthly'].includes(input.repetir) ? input.repetir : null;
+        const t = addTask({ title, due, allDay, repeat });
+        toast(`Tarefa criada: ${t.title}`);
+        return { ok: true, titulo: t.title, quando: t.due ? fmtDue(t) : 'sem data' };
+      },
+    },
+    {
+      name: 'concluir_tarefa',
+      description: 'Marca como feita uma tarefa pendente, pelo número da lista ou por palavras do título.',
+      inputSchema: { type: 'object', properties: { referencia: { type: 'string' } }, required: ['referencia'] },
+      execute(input) {
+        const t = findTask(String(input.referencia || ''));
+        if (!t) throw new Error('tarefa não encontrada');
+        const extra = completeTask(t);
+        return { ok: true, titulo: t.title, proxima: extra };
+      },
+    },
+    {
+      name: 'listar_agenda',
+      description: 'Lista os compromissos do Google Agenda entre duas datas (hora local AAAA-MM-DDTHH:MM:SS). Retorna título, início e fim.',
+      inputSchema: { type: 'object', properties: { inicio: { type: 'string' }, fim: { type: 'string' } }, required: ['inicio', 'fim'] },
+      async execute(input) {
+        const a = new Date(String(input.inicio)), b = new Date(String(input.fim));
+        if (isNaN(a) || isNaN(b)) throw new Error('datas inválidas');
+        const list = await listEventsRange(a, b);
+        return list.slice(0, 40).map(e => ({ titulo: e.title, inicio: isoLocal(e.start), fim: e.end ? isoLocal(e.end) : null, dia_todo: e.allDay, local: e.location || undefined }));
+      },
+    },
+    {
+      name: 'criar_evento',
+      description: 'Cria um evento no Google Agenda do usuário. Só use quando ele pedir para marcar algo na agenda.',
+      inputSchema: { type: 'object', properties: {
+        titulo: { type: 'string' }, inicio: { type: 'string', description: 'AAAA-MM-DDTHH:MM:SS local' }, fim: { type: 'string', description: 'AAAA-MM-DDTHH:MM:SS local' },
+        dia_todo: { type: 'boolean' }, local: { type: 'string' }, descricao: { type: 'string' },
+      }, required: ['titulo', 'inicio', 'fim'] },
+      async execute(input) {
+        const start = new Date(String(input.inicio)), end = new Date(String(input.fim));
+        if (isNaN(start) || isNaN(end)) throw new Error('datas inválidas');
+        const title = String(input.titulo || '').slice(0, 200);
+        const r = await createEvent({ title, start, end, allDay: !!input.dia_todo, location: String(input.local || ''), description: String(input.descricao || '') });
+        eventCard({ title, when: input.dia_todo ? `${fmtDay(start)} (dia todo)` : `${fmtDay(start)}, ${fmtTime(start)} às ${fmtTime(end)}`, id: r.id, link: r.link });
+        return { ok: true };
+      },
+    },
+    {
+      name: 'preparar_script_blender',
+      description: 'Mostra ao usuário um script Python do Blender com o botão "Rodar no Blender". Não roda sozinho.',
+      inputSchema: { type: 'object', properties: {
+        titulo: { type: 'string', description: 'Nome curto da cena, ex.: "Mesa com caneca".' },
+        codigo: { type: 'string', description: 'Script bpy completo.' },
+        resumo: { type: 'string', description: 'Uma frase do que a cena terá.' },
+      }, required: ['titulo', 'codigo'] },
+      execute(input) {
+        blenderCard(String(input.titulo || 'Cena'), String(input.codigo || ''), String(input.resumo || ''));
+        return { ok: true, mostrado: true };
+      },
+    },
+    {
+      name: 'preparar_script_roblox',
+      description: 'Mostra ao usuário um script Luau do Roblox Studio com botões de copiar e salvar, e os passos para usar.',
+      inputSchema: { type: 'object', properties: {
+        titulo: { type: 'string' },
+        tipo: { type: 'string', enum: ['Script', 'LocalScript', 'ModuleScript'] },
+        onde: { type: 'string', description: 'Onde colocar no Explorer, ex.: ServerScriptService.' },
+        codigo: { type: 'string' },
+        passos: { type: 'string', description: 'Passos curtos e numerados para o usuário, em português.' },
+      }, required: ['titulo', 'tipo', 'onde', 'codigo'] },
+      execute(input) {
+        robloxCard(String(input.titulo || 'Script'), String(input.tipo || 'Script'), String(input.onde || ''), String(input.codigo || ''), String(input.passos || ''));
+        return { ok: true, mostrado: true };
+      },
+    },
+    {
+      name: 'abrir_programa',
+      description: 'Abre o Blender ou o Roblox Studio no computador do usuário.',
+      inputSchema: { type: 'object', properties: { programa: { type: 'string', enum: ['blender', 'roblox_studio'] } }, required: ['programa'] },
+      async execute(input) {
+        const ok = input.programa === 'blender' ? await openBlender(true) : await openRoblox(true);
+        if (!ok) throw new Error('não foi possível abrir (o app precisa estar instalado e com acesso liberado)');
+        return { ok: true };
+      },
+    },
+  ];
+}
+
+const CLAUDE_ERR = {
+  not_granted: 'Você não liberou o Claude para o Jarvis. Dá para liberar no menu Permissões do app.',
+  sampling_disabled: 'O Claude não está disponível na sua conta agora.',
+  rate_limited: 'Atingi o limite de uso do Claude por agora. Tente de novo daqui a pouco.',
+  session_expired: 'Sua sessão do Claude expirou. Entre de novo no app do Claude.',
+  refused: 'O Claude não quis responder esse pedido. Tente falar de outro jeito.',
+  prompt_too_large: 'O pedido ficou grande demais. Tente pedir uma parte de cada vez.',
+};
+
+async function askClaude(text, extraContext) {
+  if (!sample) return say('O Claude não está disponível nesta janela.');
+  if (claudeCtl) claudeCtl.abort();
+  const ctl = new AbortController();
+  claudeCtl = ctl;
+  const bubble = addMsg('jarvis', '<span class="dim">Pensando…</span>', false);
+  bubble.classList.add('thinking');
+  const body = bubble.querySelector('.body');
+  orb.classList.add('thinking');
+  setBusy(true);
+  const userTurn = extraContext ? text + '\n\n' + extraContext : text;
+  const turns = [{ role: 'user', content: contextPrompt() + (canUseTools ? '' : '\n\n(Ferramentas indisponíveis nesta janela: responda em texto; se precisar de código, mostre-o num bloco.)') }, ...chatHistory.slice(-10), { role: 'user', content: userTurn }];
+  try {
+    const opts = { signal: ctl.signal, cache: false, onText: ({ text: t }) => { body.textContent = t; logEl.scrollTop = logEl.scrollHeight; } };
+    if (canUseTools) opts.tools = claudeTools();
+    const r = await sample(turns, opts);
+    const answer = r.text.trim();
+    body.textContent = answer;
+    logEl.appendChild(bubble);
+    logEl.scrollTop = logEl.scrollHeight;
+    chatHistory.push({ role: 'user', content: text }, { role: 'assistant', content: answer.slice(0, 1500) });
+    if (r.truncated) body.textContent += '\n(resposta cortada; peça uma parte de cada vez)';
+    speak(answer.length > 600 ? answer.split(/(?<=[.!?])\s/).slice(0, 2).join(' ') : answer);
+  } catch (e) {
+    if (e && e.code === 'cancelled') body.textContent = e.text || 'Parei.';
+    else if (e && e.code === 'refused') body.textContent = CLAUDE_ERR.refused;
+    else body.textContent = (e && e.text ? e.text + '\n\n' : '') + (CLAUDE_ERR[e && e.code] || 'O Claude não respondeu agora. Tente de novo.');
+    if (e && (e.code === 'not_granted' || e.code === 'sampling_disabled')) { sample = null; setPill('pillAi', 'off', 'Claude'); }
+  } finally {
+    bubble.classList.remove('thinking');
+    orb.classList.remove('thinking');
+    if (claudeCtl === ctl) { claudeCtl = null; setBusy(false); }
+  }
+}
+function setBusy(b) { stopBtn.classList.toggle('hidden', !b); document.getElementById('sendBtn').classList.toggle('hidden', b); }
+
+/* =========================================================
+   Blender and Roblox Studio (desktop app only)
+   ========================================================= */
+let homeDir = null, platform = null;
+async function ensureFull(silent) {
+  if (!desktop || !desktop.fs) {
+    if (!silent) say('Para mexer em programas do computador, instale o Jarvis como app (botão no topo) e abra por ele.');
+    return false;
+  }
+  let st = await desktop.permissions.state('full-access').catch(() => 'unavailable');
+  if (st === 'prompt') { const all = await desktop.permissions.request(['full-access']).catch(() => null); st = all ? all['full-access'] : st; }
+  if (st !== 'granted') {
+    if (!silent) say(st === 'denied' ? 'O acesso ao computador está desligado. Abra Ajustes do app → Permissões para ligar.' : 'Preciso do acesso ao computador para isso. Clique em "Liberar acesso" no topo.');
+    updatePerms();
+    return false;
+  }
+  if (!homeDir) { homeDir = (await desktop.os.homedir().catch(() => '')).replace(/\\/g, '/'); platform = await desktop.os.platform().catch(() => ''); }
+  updatePerms();
+  return true;
+}
+function jdir(sub) { return `${homeDir}/Jarvis/${sub}`; }
+function slugify(s) { return fold(s).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'cena'; }
+function stamp() { const d = new Date(); return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`; }
+
+async function findBlender() {
+  const fs = desktop.fs;
+  const custom = state.settings.blenderPath.trim();
+  if (custom && await fs.exists(custom).catch(() => false)) return custom;
+  if (platform === 'darwin') {
+    for (const p of ['/Applications/Blender.app/Contents/MacOS/Blender', `${homeDir}/Applications/Blender.app/Contents/MacOS/Blender`]) if (await fs.exists(p).catch(() => false)) return p;
+  } else if (platform === 'win32') {
+    for (const base of ['C:/Program Files/Blender Foundation', 'C:/Program Files (x86)/Blender Foundation']) {
+      const dirs = await fs.readdir(base).catch(() => []);
+      const sorted = dirs.filter(d => d.isDirectory).map(d => d.name).sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
+      for (const d of sorted) { const p = `${base}/${d}/blender.exe`; if (await fs.exists(p).catch(() => false)) return p; }
+    }
+    for (const p of ['C:/Program Files (x86)/Steam/steamapps/common/Blender/blender.exe', 'C:/Program Files/Steam/steamapps/common/Blender/blender.exe']) if (await fs.exists(p).catch(() => false)) return p;
+  } else {
+    const r = await desktop.childProcess.exec('command -v blender', { timeout: 5000 }).catch(() => null);
+    const p = r && r.stdout.trim();
+    if (p) return p;
+    for (const c of ['/snap/bin/blender', '/usr/bin/blender', '/usr/local/bin/blender']) if (await fs.exists(c).catch(() => false)) return c;
+  }
+  return null;
+}
+async function findRoblox() {
+  const fs = desktop.fs;
+  const custom = state.settings.robloxPath.trim();
+  if (custom && await fs.exists(custom).catch(() => false)) return custom;
+  if (platform === 'win32') {
+    const base = `${homeDir}/AppData/Local/Roblox/Versions`;
+    const dirs = await fs.readdir(base).catch(() => []);
+    let best = null, bestT = 0;
+    for (const d of dirs.filter(x => x.isDirectory)) {
+      const p = `${base}/${d.name}/RobloxStudioBeta.exe`;
+      const st = await fs.stat(p).catch(() => null);
+      if (st && st.mtimeMs > bestT) { best = p; bestT = st.mtimeMs; }
+    }
+    return best;
+  }
+  if (platform === 'darwin') {
+    for (const p of ['/Applications/RobloxStudio.app', `${homeDir}/Applications/RobloxStudio.app`, '/Applications/Roblox Studio.app']) if (await fs.exists(p).catch(() => false)) return p;
+  }
+  return null;
+}
+function launch(exe, args) {
+  return new Promise(resolve => {
+    const proc = desktop.childProcess.spawn(exe, args || []);
+    let settled = false;
+    proc.on('error', err => { if (!settled) { settled = true; resolve({ ok: false, err, proc }); } });
+    setTimeout(() => { if (!settled) { settled = true; resolve({ ok: true, proc }); } }, 1500);
+  });
+}
+async function openBlender(quiet) {
+  if (!await ensureFull()) return false;
+  const exe = await findBlender();
+  if (!exe) { say('Não achei o Blender neste computador. Coloque o caminho em Ajustes → Programas, ou instale pelo site blender.org.'); return false; }
+  const r = await launch(exe, []);
+  if (!r.ok) { say('Não consegui abrir o Blender: ' + String(r.err && r.err.message || '')); return false; }
+  if (!quiet) say(`Abrindo o Blender${you()}.`);
+  return true;
+}
+async function openRoblox(quiet) {
+  if (!await ensureFull()) return false;
+  const exe = await findRoblox();
+  let ok = false;
+  try {
+    if (exe && platform === 'darwin') { await desktop.childProcess.exec(`open "${exe.replace(/"/g, '')}"`, { timeout: 10000 }); ok = true; }
+    else if (exe) { ok = (await launch(exe, [])).ok; }
+    else if (platform === 'win32') { const r = await desktop.childProcess.exec('start "" "roblox-studio:"', { timeout: 10000 }); ok = r.code === 0; }
+    else if (platform === 'darwin') { const r = await desktop.childProcess.exec('open -a RobloxStudio', { timeout: 10000 }); ok = r.code === 0; }
+  } catch (e) { ok = false; }
+  if (!ok) { say(platform === 'linux' ? 'O Roblox Studio não roda no Linux.' : 'Não achei o Roblox Studio. Coloque o caminho em Ajustes → Programas, ou instale pelo site create.roblox.com.'); return false; }
+  if (!quiet) say(`Abrindo o Roblox Studio${you()}.`);
+  return true;
+}
+async function openJarvisFolder() {
+  if (!await ensureFull()) return;
+  await desktop.fs.mkdir(`${homeDir}/Jarvis`, { recursive: true }).catch(() => {});
+  desktop.shell.openPath(`${homeDir}/Jarvis`).then(() => say('Abri a pasta do Jarvis.'), () => say('Não consegui abrir a pasta.'));
+}
+
+function codeCard(kind, title, code) {
+  const card = document.createElement('div');
+  card.className = 'card';
+  card.innerHTML = `<header><span class="kind"></span><span class="ttl"></span></header><pre></pre><div class="steps hidden"></div><div class="bar"></div><div class="out hidden"></div>`;
+  card.querySelector('.kind').textContent = kind;
+  card.querySelector('.ttl').textContent = title;
+  card.querySelector('pre').textContent = code;
+  logEl.appendChild(card);
+  logEl.scrollTop = logEl.scrollHeight;
+  return card;
+}
+function btn(label, cls, onClick) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'btn small ' + (cls || ''); b.textContent = label; b.onclick = onClick;
+  return b;
+}
+function copyButton(code) {
+  return btn('Copiar código', 'ghost', async e => {
+    try { await navigator.clipboard.writeText(code); e.target.textContent = 'Copiado ✓'; setTimeout(() => { e.target.textContent = 'Copiar código'; }, 1800); }
+    catch (err) { toast('Não consegui copiar. Selecione o código e use Ctrl+C.'); }
+  });
+}
+function setOut(card, text, cls) {
+  const out = card.querySelector('.out');
+  out.classList.remove('hidden', 'ok', 'err');
+  if (cls) out.classList.add(cls);
+  out.textContent = text;
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+function blenderCard(title, code, summary) {
+  const card = codeCard('Blender', title, code);
+  if (summary) { const s = card.querySelector('.steps'); s.textContent = summary; s.classList.remove('hidden'); }
+  const bar = card.querySelector('.bar');
+  const run = btn('Rodar no Blender', 'primary', () => runBlender(card, title, code, run));
+  bar.append(run, copyButton(code));
+  if (!inApp) { run.disabled = true; setOut(card, 'Para rodar direto no Blender, instale o Jarvis como app. Por enquanto, copie o código e cole no Blender (aba Scripting → New → Run Script).'); }
+}
+async function runBlender(card, title, code, runBtn) {
+  if (!await ensureFull()) return;
+  const exe = await findBlender();
+  if (!exe) return setOut(card, 'Não achei o Blender. Coloque o caminho em Ajustes → Programas.', 'err');
+  runBtn.disabled = true;
+  const dir = jdir('blender');
+  const base = `${dir}/${slugify(title)}-${stamp()}`;
+  try {
+    await desktop.fs.mkdir(dir, { recursive: true });
+    await desktop.fs.writeFile(base + '.py', code, 'utf8');
+    const runner = `import bpy, sys, traceback\ntry:\n    _code = open(r"${base}.py", encoding="utf-8").read()\n    exec(compile(_code, "cena_jarvis", "exec"), {"__name__": "__main__"})\n    bpy.ops.wm.save_as_mainfile(filepath=r"${base}.blend")\n    print("JARVIS_OK", flush=True)\nexcept Exception:\n    traceback.print_exc()\n    sys.stderr.flush()\n    print("JARVIS_ERRO", flush=True)\n`;
+    await desktop.fs.writeFile(base + '-run.py', runner, 'utf8');
+  } catch (e) {
+    runBtn.disabled = false;
+    return setOut(card, 'Não consegui salvar o script: ' + String(e.message || e), 'err');
+  }
+  setOut(card, 'Abrindo o Blender e montando a cena…');
+  let log = '';
+  let done = false;
+  const proc = desktop.childProcess.spawn(exe, ['--python', base + '-run.py']);
+  const onData = chunk => {
+    log = (log + chunk).slice(-6000);
+    if (done) return;
+    if (log.includes('JARVIS_OK')) {
+      done = true;
+      setOut(card, `Pronto. A cena está aberta no Blender e foi salva em:\n${base}.blend`, 'ok');
+      runBtn.disabled = false; runBtn.textContent = 'Rodar de novo';
+      speak(`A cena ${title} está pronta no Blender.`);
+    } else if (log.includes('JARVIS_ERRO')) {
+      done = true;
+      const tb = log.slice(log.lastIndexOf('Traceback')).replace('JARVIS_ERRO', '').trim().split('\n').slice(-8).join('\n');
+      setOut(card, 'O script deu erro no Blender:\n' + tb, 'err');
+      runBtn.disabled = false;
+      if (sample) {
+        const fix = btn('Pedir correção ao Claude', '', () => { fix.remove(); askClaude(`O script do Blender "${title}" deu este erro. Corrija e chame preparar_script_blender de novo com o código inteiro corrigido.`, `Erro:\n${tb}\n\nCódigo:\n${code.slice(0, 20000)}`); });
+        card.querySelector('.bar').append(fix);
+      }
+    }
+  };
+  proc.stdout.on('data', onData);
+  proc.stderr.on('data', onData);
+  proc.on('error', err => { done = true; runBtn.disabled = false; setOut(card, 'Não consegui abrir o Blender: ' + String(err.message || err), 'err'); });
+  proc.on('exit', code => { if (!done) { done = true; runBtn.disabled = false; setOut(card, `O Blender fechou (código ${code}).`, code ? 'err' : ''); } });
+}
+
+function robloxCard(title, type, where, code, steps) {
+  const card = codeCard('Roblox Studio', `${title} · ${type}`, code);
+  const s = card.querySelector('.steps');
+  s.textContent = (where ? `Onde colocar: ${where}\n` : '') + (steps || `1. No Explorer, clique com o botão direito em ${where || 'ServerScriptService'} → Insert Object → ${type}.\n2. Apague o conteúdo e cole este código.\n3. Aperte Play para testar.`);
+  s.classList.remove('hidden');
+  const bar = card.querySelector('.bar');
+  bar.append(copyButton(code));
+  if (inApp) {
+    bar.append(btn('Salvar arquivo', 'ghost', async () => {
+      if (!await ensureFull()) return;
+      const dir = jdir('roblox');
+      const file = `${dir}/${slugify(title)}-${stamp()}.luau`;
+      try {
+        await desktop.fs.mkdir(dir, { recursive: true });
+        await desktop.fs.writeFile(file, `-- ${title} (${type}) — colocar em: ${where}\n${code}\n`, 'utf8');
+        setOut(card, 'Salvo em ' + file, 'ok');
+        desktop.shell.showItemInFolder(file).catch(() => {});
+      } catch (e) { setOut(card, 'Não consegui salvar: ' + String(e.message || e), 'err'); }
+    }));
+    bar.append(btn('Abrir Roblox Studio', 'ghost', () => openRoblox()));
+  }
+}
+
+/* =========================================================
+   Rendering
+   ========================================================= */
+const tasksEl = document.getElementById('tasks');
+const eventsEl = document.getElementById('events');
+let showDone = false;
+
+function render() {
+  const now = Date.now();
+  const today = startOfDay(now).getTime();
+  const tomorrow = addDays(today, 1).getTime();
+  const pending = pendingSorted();
+  const groups = [
+    ['late', 'Atrasadas', pending.filter(t => isLate(t, now))],
+    ['today', 'Hoje', pending.filter(t => t.due && !isLate(t, now) && startOfDay(t.due).getTime() === today)],
+    ['tomorrow', 'Amanhã', pending.filter(t => t.due && startOfDay(t.due).getTime() === tomorrow)],
+    ['later', 'Próximas', pending.filter(t => t.due && startOfDay(t.due).getTime() > tomorrow)],
+    ['nodate', 'Sem data', pending.filter(t => !t.due)],
+  ];
+  const done = state.tasks.filter(t => t.done).sort((a, b) => b.doneAt - a.doneAt);
+  let html = '';
+  for (const [cls, label, items] of groups) {
+    if (!items.length) continue;
+    html += `<div class="group ${cls}"><h3>${label} <span class="count">${items.length}</span></h3>${items.map(t => taskHTML(t, pending.indexOf(t) + 1, now)).join('')}</div>`;
+  }
+  if (!pending.length) html += `<div class="empty"><b>Nada pendente.</b>Diga algo como “me lembra de ligar para a Ana amanhã às 14h”.</div>`;
+  if (done.length) {
+    html += `<div class="group"><h3><button class="btn small ghost" type="button" data-toggle-done>${showDone ? 'Esconder' : 'Mostrar'} concluídas (${done.length})</button>${showDone ? ' <button class="btn small ghost" type="button" data-clear-done>Limpar</button>' : ''}</h3>`;
+    if (showDone) html += done.slice(0, 30).map(t => taskHTML(t, '', now)).join('');
+    html += '</div>';
+  }
+  tasksEl.innerHTML = html;
+  const next = pending.find(t => t.due && !t.allDay && t.due > now);
+  const lateCount = groups[0][2].length;
+  document.getElementById('summary').textContent = `${pending.length} pendente${pending.length === 1 ? '' : 's'}` + (lateCount ? ` · ${lateCount} atrasada${lateCount > 1 ? 's' : ''}` : '') + (next ? ` · próximo ${fmtDue(next)}` : '');
+  updateTray();
+}
+function taskHTML(t, num, now) {
+  const meta = [];
+  if (t.due) meta.push(`<span class="when">${esc(fmtDue(t))}</span>`);
+  if (t.repeat) meta.push(`<span class="tag">↻ ${REPEAT_LABEL[t.repeat]}</span>`);
+  if (t.done) meta.push(`<span>concluída ${esc(fmtDay(new Date(t.doneAt)))}</span>`);
+  const calBtn = !t.done && t.due && mcp ? '<button type="button" data-act="cal" title="Colocar no Google Agenda" aria-label="Colocar no Google Agenda">📅</button>' : '';
+  return `<div class="task${isLate(t, now) ? ' late' : ''}${t.done ? ' done' : ''}" data-id="${t.id}">
+    <span class="num">${num}</span>
+    <input type="checkbox" ${t.done ? 'checked' : ''} aria-label="Concluir ${esc(t.title)}" data-act="toggle">
+    <div><div class="title">${esc(t.title)}</div>${meta.length ? `<div class="meta">${meta.join('')}</div>` : ''}</div>
+    <div class="actions">${calBtn}${t.done ? '' : '<button type="button" data-act="edit" title="Editar" aria-label="Editar">✎</button>'}<button type="button" data-act="delete" title="Apagar" aria-label="Apagar">✕</button></div>
+  </div>`;
+}
+tasksEl.addEventListener('click', async e => {
+  if (e.target.closest('[data-toggle-done]')) { showDone = !showDone; return render(); }
+  if (e.target.closest('[data-clear-done]')) { state.tasks = state.tasks.filter(t => !t.done); save(); return render(); }
+  const el = e.target.closest('[data-act]');
+  if (!el) return;
+  const t = state.tasks.find(x => x.id === +el.closest('.task').dataset.id);
+  if (!t) return;
+  const act = el.dataset.act;
+  if (act === 'toggle') {
+    if (t.done) { t.done = false; t.doneAt = null; save(); render(); }
+    else { const extra = completeTask(t); toast(extra ? `${t.title}: ${extra}` : `Concluída: ${t.title}`); }
+  } else if (act === 'delete') { removeTask(t); toast(`Apagada: ${t.title}`); }
+  else if (act === 'edit') openEditor(t);
+  else if (act === 'cal') {
+    el.disabled = true;
+    try {
+      const start = new Date(t.due);
+      const r = await createEvent({ title: t.title, start, end: t.allDay ? start : new Date(t.due + 30 * 6e4), allDay: t.allDay });
+      eventCard({ title: t.title, when: fmtDue(t), id: r.id, link: r.link });
+      toast('Colocado no Google Agenda.');
+    } catch (err) { el.disabled = false; toast(CAL_ERR[err && err.code] || 'Não consegui colocar na agenda.'); }
+  }
+});
+
+function renderEvents() {
+  const info = document.getElementById('calInfo');
+  if (calState === 'ok') {
+    setPill('pillCal', 'on', 'Agenda');
+    info.textContent = calStored ? `atualizada ${fmtTime(new Date(calStored))}` : '';
+  } else if (calState === 'loading') { info.textContent = 'conectando…'; }
+  else if (calState === 'off') { setPill('pillCal', 'off', 'Agenda'); info.textContent = 'indisponível'; }
+  else { setPill('pillCal', 'warn', 'Agenda'); info.textContent = 'sem conexão'; }
+
+  if (calState === 'loading') return;
+  if (!mcp) { eventsEl.innerHTML = '<div class="empty"><b>Agenda indisponível aqui.</b>Abra o Jarvis pelo Claude para ver o seu Google Agenda.</div>'; return; }
+  if (calState !== 'ok' && !events.length) {
+    eventsEl.innerHTML = `<div class="empty"><b>Não consegui ler a agenda.</b>${esc(CAL_ERR[calState] || 'Tente de novo em instantes.')}</div>`;
+    return;
+  }
+  const now = Date.now();
+  const today = startOfDay(now).getTime();
+  let html = '';
+  for (let i = 0; i < 7; i++) {
+    const day = addDays(today, i).getTime();
+    const evs = eventsOn(day);
+    if (!evs.length && i > 1) continue;
+    const label = i === 0 ? 'Hoje' : i === 1 ? 'Amanhã' : cap(new Date(day).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'short' }));
+    html += `<div class="day">${esc(label)}</div>`;
+    if (!evs.length) { html += `<div class="ev"><span class="t all">—</span><span class="s dim">Livre</span></div>`; continue; }
+    for (const e of evs) {
+      const nowCls = !e.allDay && e.start <= now && (e.end || e.start) > now ? ' now' : !e.allDay && (e.end || e.start) < now ? ' past' : '';
+      const time = e.allDay ? '<span class="t all">dia todo</span>' : `<span class="t">${esc(fmtTime(new Date(e.start)))}</span>`;
+      const title = e.link ? `<a href="${esc(e.link)}" target="_blank" rel="noopener">${esc(e.title)}</a>` : esc(e.title);
+      html += `<div class="ev${nowCls}">${time}<span class="s">${title}${e.location ? `<span class="l">${esc(e.location)}</span>` : ''}</span></div>`;
+    }
+  }
+  eventsEl.innerHTML = html || '<div class="empty"><b>Semana livre.</b>Nada na agenda nos próximos 7 dias.</div>';
+}
+function setPill(id, cls, label) { const p = document.getElementById(id); p.className = 'pill ' + cls; p.textContent = (cls === 'on' ? '● ' : cls === 'warn' ? '! ' : '○ ') + label; }
+document.getElementById('calRefresh').onclick = () => { if (mcp) { document.getElementById('calInfo').textContent = 'atualizando…'; refreshCalendar(true); } else toast('A agenda só funciona com o Jarvis aberto pelo Claude.'); };
+
+/* =========================================================
+   Editor
+   ========================================================= */
+const editOverlay = document.getElementById('editOverlay');
+let editing = null;
+function toLocalInput(ts) { const d = new Date(ts); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; }
+function openEditor(t = null) {
+  editing = t;
+  document.getElementById('editHeading').textContent = t ? 'Editar tarefa' : 'Nova tarefa';
+  document.getElementById('fTitle').value = t ? t.title : '';
+  document.getElementById('fDue').value = t && t.due ? toLocalInput(t.due) : '';
+  document.getElementById('fAllDay').checked = !!(t && t.allDay);
+  document.getElementById('fRepeat').value = t && t.repeat ? t.repeat : '';
+  openOv(editOverlay);
+  document.getElementById('fTitle').focus();
+}
+document.getElementById('addBtn').onclick = () => openEditor();
+document.getElementById('editForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const title = document.getElementById('fTitle').value.trim();
+  if (!title) return;
+  const dueStr = document.getElementById('fDue').value;
+  const allDay = document.getElementById('fAllDay').checked;
+  const repeat = document.getElementById('fRepeat').value || null;
+  let due = dueStr ? new Date(dueStr).getTime() : null;
+  if (due && allDay) { const d = new Date(due); d.setHours(9, 0, 0, 0); due = d.getTime(); }
+  const at = repeat && due ? { h: new Date(due).getHours(), m: new Date(due).getMinutes() } : null;
+  if (editing) {
+    Object.assign(editing, { title, due, allDay: !!due && allDay, repeat: due ? repeat : null, at });
+    editing.notified = due ? (allDay && due <= Date.now()) : false;
+    save(); render(); toast('Tarefa atualizada.');
+  } else { addTask({ title, due, allDay: !!due && allDay, repeat: due ? repeat : null, at }); toast('Tarefa criada.'); }
+  closeOv(editOverlay);
+});
+
+/* =========================================================
+   Reminders (tasks and calendar events)
+   ========================================================= */
+const alarmOverlay = document.getElementById('alarmOverlay');
+let alarmQueue = [], currentAlarm = null, lastFired = null, titleBlink = null;
+
+function checkDue(initial = false) {
+  const now = Date.now();
+  const fire = state.tasks.filter(t => !t.done && t.due && !t.notified && t.due <= now);
+  const evFire = state.settings.evAlert && calState === 'ok'
+    ? events.filter(e => !e.allDay && e.start > now - 2 * 6e4 && e.start - now <= 10 * 6e4 && !alertedEvents.has(e.id + '@' + e.start)) : [];
+  if (!fire.length && !evFire.length) return;
+  fire.forEach(t => { t.notified = true; });
+  if (fire.length) { save(); render(); }
+  evFire.forEach(e => alertedEvents.add(e.id + '@' + e.start));
+  if (evFire.length) { try { localStorage.setItem('jarvis.alerted', JSON.stringify([...alertedEvents].slice(-200))); } catch (e) { /* ignore */ } }
+  alarmQueue.push(...fire.map(t => ({ kind: 'task', t })), ...evFire.map(e => ({ kind: 'event', e })));
+  if (initial && fire.length > 1) say(`Enquanto você estava fora, ${fire.length} lembretes venceram. Vou mostrar um por um.`);
+  playChime();
+  for (const t of fire) sysNotify(`Lembrete: ${t.title}`);
+  for (const e of evFire) sysNotify(`Daqui a pouco, ${fmtTime(new Date(e.start))}: ${e.title}`);
+  if (!currentAlarm) showNextAlarm();
+}
+function showNextAlarm() {
+  currentAlarm = alarmQueue.shift() || null;
+  if (!currentAlarm) { closeOv(alarmOverlay); stopBlink(); return; }
+  const isTask = currentAlarm.kind === 'task';
+  document.getElementById('alarmKind').textContent = isTask ? 'Lembrete' : 'Na agenda';
+  document.getElementById('alarmDone').classList.toggle('hidden', !isTask);
+  document.getElementById('alarmSnooze').classList.toggle('hidden', !isTask);
+  let title, sub;
+  if (isTask) {
+    const t = currentAlarm.t; lastFired = t;
+    title = t.title;
+    const late = Date.now() - t.due;
+    sub = (t.allDay ? `Para ${fmtDue(t)}` : `Marcado para ${fmtDue(t)}`) + (late > 5 * 6e4 && !t.allDay ? ` · venceu há ${fmtDelta(late)}` : '') + (t.repeat ? ` · ${REPEAT_LABEL[t.repeat]}` : '');
+  } else {
+    const e = currentAlarm.e;
+    title = e.title;
+    const mins = Math.max(0, Math.round((e.start - Date.now()) / 6e4));
+    sub = `${fmtTime(new Date(e.start))}${mins ? ` · daqui a ${mins} min` : ' · agora'}${e.location ? ' · ' + e.location : ''}`;
+  }
+  document.getElementById('alarmTitle').textContent = title;
+  document.getElementById('alarmSub').textContent = sub;
+  document.getElementById('alarmMore').textContent = alarmQueue.length ? `+${alarmQueue.length} na fila` : '';
+  openOv(alarmOverlay);
+  alarmOverlay.querySelector(isTask ? '[data-alarm="done"]' : '[data-alarm="ok"]').focus();
+  speak(isTask ? `${You()}lembrete: ${title}.` : `${You()}daqui a pouco na agenda: ${title}.`);
+  startBlink(title);
+  if (desktop && desktop.window && inApp) desktop.window.show().catch(() => {});
+}
+alarmOverlay.addEventListener('click', e => {
+  const b = e.target.closest('[data-alarm]');
+  if (!b || !currentAlarm) return;
+  const a = b.dataset.alarm;
+  stopSpeaking();
+  if (currentAlarm.kind === 'task') {
+    const t = currentAlarm.t;
+    if (a === 'done') { const extra = completeTask(t); toast(extra ? `${t.title}: ${extra}` : `Concluída: ${t.title}`); }
+    else if (a === 'ok') { if (t.repeat) { t.due = nextOccurrence(t); t.notified = false; save(); render(); } }
+    else if (a === 'tomorrow') {
+      const d = addDays(startOfDay(Date.now()), 1);
+      if (t.allDay) d.setHours(9, 0, 0, 0); else { const o = new Date(t.due); d.setHours(o.getHours(), o.getMinutes(), 0, 0); }
+      t.due = d.getTime(); t.notified = false; save(); render(); toast(`Adiado para ${fmtDue(t)}.`);
+    } else { snooze(t, +a); toast(`Te lembro de novo em ${a} min.`); }
+  }
+  showNextAlarm();
+});
+function startBlink(title) { stopBlink(); let on = false; titleBlink = setInterval(() => { document.title = (on = !on) ? `⏰ ${title}` : 'Jarvis'; }, 1000); }
+function stopBlink() { clearInterval(titleBlink); titleBlink = null; document.title = 'Jarvis'; }
+
+/* =========================================================
+   Sound, voice, dictation
+   ========================================================= */
+let audioCtx = null, activated = false;
+function activate() {
+  if (activated) return;
+  activated = true;
+  try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { /* no audio */ }
+  document.getElementById('audioHint').textContent = '';
+}
+['pointerdown', 'keydown'].forEach(ev => window.addEventListener(ev, activate, { capture: true }));
+function playChime() {
+  if (!state.settings.sound || !audioCtx) return;
+  if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+  const t0 = audioCtx.currentTime;
+  [[880, 0], [1175, .18], [1568, .36], [880, .9], [1175, 1.08], [1568, 1.26]].forEach(([f, dt]) => {
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = 'sine'; o.frequency.value = f;
+    g.gain.setValueAtTime(0, t0 + dt);
+    g.gain.linearRampToValueAtTime(.18, t0 + dt + .02);
+    g.gain.exponentialRampToValueAtTime(.001, t0 + dt + .35);
+    o.connect(g).connect(audioCtx.destination);
+    o.start(t0 + dt); o.stop(t0 + dt + .4);
+  });
+}
+function speakable(text) { return String(text).replace(/(\d+)h(\d{2})/g, '$1 e $2').replace(/(\d+)h\b/g, '$1 horas').slice(0, 1900); }
+function speak(text) {
+  if (!state.settings.voice || !text || !activated) return;
+  if (tts) {
+    tts.speak(speakable(text), { language: 'pt-BR' }).catch(e => { if (e && e.code === 'not_granted') { tts = null; } });
+  } else if ('speechSynthesis' in window) {
+    try {
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(speakable(text));
+      u.lang = 'pt-BR';
+      u.onstart = () => orb.classList.add('speaking');
+      u.onend = u.onerror = () => orb.classList.remove('speaking');
+      speechSynthesis.speak(u);
+    } catch (e) { /* no voice */ }
+  }
+}
+function stopSpeaking() {
+  if (tts && tts.active && tts.active()) tts.stop().catch(() => {});
+  if (!tts && 'speechSynthesis' in window) { try { speechSynthesis.cancel(); } catch (e) { /* ignore */ } }
+  orb.classList.remove('speaking');
+}
+
+const micBtn = document.getElementById('micBtn');
+const cmd = document.getElementById('cmd');
+let dictBuffer = '', dictListening = false;
+function setupDictation() {
+  if (!dictation) return;
+  micBtn.classList.remove('hidden');
+  dictation.onPartial(({ text }) => { cmd.value = (dictBuffer + (text ? ' ' + text : '')).trim(); });
+  dictation.onFinal(({ text }) => { dictBuffer = (dictBuffer + text).trim(); cmd.value = dictBuffer; });
+  dictation.onState(({ state: st, reason }) => {
+    dictListening = st !== 'idle';
+    micBtn.classList.toggle('on', dictListening);
+    orb.classList.toggle('listening', st === 'listening' || st === 'starting');
+    setStatus(st === 'listening' ? 'Ouvindo…' : '');
+    if (st === 'idle') {
+      const v = cmd.value.trim();
+      if (v && (reason === 'stopped' || reason === 'viewer_stopped')) { cmd.value = ''; dictBuffer = ''; handle(v); }
+      else if (reason === 'unavailable') micBtn.classList.add('hidden');
+      else if (reason === 'not_granted') toast('O microfone está bloqueado para o Jarvis.');
+    }
+  });
+}
+micBtn.onclick = () => {
+  if (!dictation) return;
+  if (dictListening) { dictation.stop().catch(() => {}); return; }
+  stopSpeaking();
+  dictBuffer = ''; cmd.value = '';
+  dictation.start({ language: 'pt-BR' }).catch(e => {
+    if (e && e.code === 'not_granted') { toast('Sem acesso ao microfone. Continue digitando.'); micBtn.classList.add('hidden'); }
+    else if (e && e.code === 'unavailable') { dictation.start().catch(() => micBtn.classList.add('hidden')); }
+    else if (e && e.code !== 'stopped' && e.code !== 'dismissed') toast('Não consegui ouvir agora.');
+  });
+};
+
+/* =========================================================
+   Desktop app: install, permissions, icon, tray, shortcut
+   ========================================================= */
+function drawIcon(size, template) {
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const g = c.getContext('2d'); const r = size / 2;
+  if (!template) {
+    const bg = g.createRadialGradient(r, r * .8, size * .05, r, r, r);
+    bg.addColorStop(0, '#0f2a3a'); bg.addColorStop(1, '#03070c');
+    g.fillStyle = bg; g.beginPath(); g.roundRect(0, 0, size, size, size * .22); g.fill();
+  }
+  const ink = template ? '#000' : '#39d0ff';
+  g.strokeStyle = ink; g.lineCap = 'round';
+  g.lineWidth = size * .06;
+  g.beginPath(); g.arc(r, r, size * .34, -.3, 1.25); g.stroke();
+  g.beginPath(); g.arc(r, r, size * .34, 2.85, 4.4); g.stroke();
+  g.lineWidth = size * .045; g.globalAlpha = template ? 1 : .7;
+  g.beginPath(); g.arc(r, r, size * .22, 1.2, 2.9); g.stroke();
+  g.beginPath(); g.arc(r, r, size * .22, 4.3, 6.0); g.stroke();
+  g.globalAlpha = 1;
+  if (!template) { const core = g.createRadialGradient(r, r, 0, r, r, size * .13); core.addColorStop(0, '#e6fbff'); core.addColorStop(.5, '#39d0ff'); core.addColorStop(1, 'rgba(57,208,255,0)'); g.fillStyle = core; }
+  else g.fillStyle = '#000';
+  g.beginPath(); g.arc(r, r, size * (template ? .09 : .13), 0, Math.PI * 2); g.fill();
+  return c.toDataURL('image/png');
+}
+let traySet = false, shortcutSet = false, notifOk = false;
+async function updatePerms() {
+  if (!desktop || !desktop.permissions || !inApp) return;
+  const st = await desktop.permissions.state().catch(() => null);
+  if (!st) return;
+  notifOk = st.notifications === 'granted';
+  const full = st['full-access'];
+  setPill('pillPc', full === 'granted' ? 'on' : 'warn', 'Computador');
+  const missing = ['full-access', 'notifications', 'shortcuts', 'menu-bar'].filter(k => st[k] === 'prompt');
+  const denied = ['full-access', 'notifications', 'shortcuts', 'menu-bar'].filter(k => st[k] === 'denied');
+  const banner = document.getElementById('permBanner');
+  if (missing.length) { banner.classList.remove('hidden'); document.getElementById('permBtn').textContent = 'Liberar acesso'; document.getElementById('permBtn').dataset.mode = 'request'; }
+  else if (denied.length && full !== 'granted') { banner.classList.remove('hidden'); document.getElementById('permText').textContent = 'O acesso ao computador está desligado; sem ele o Jarvis não abre o Blender nem o Roblox Studio.'; document.getElementById('permBtn').textContent = 'Abrir permissões'; document.getElementById('permBtn').dataset.mode = 'manage'; }
+  else banner.classList.add('hidden');
+  if (st['menu-bar'] === 'granted' && !traySet) setupTray();
+  if (st.shortcuts === 'granted' && !shortcutSet) setupShortcut();
+}
+document.getElementById('permBtn').onclick = async e => {
+  if (!desktop) return;
+  try {
+    if (e.target.dataset.mode === 'manage') await desktop.permissions.manage();
+    else await desktop.permissions.request();
+  } catch (err) { toast('Não consegui pedir as permissões agora.'); }
+  updatePerms();
+};
+async function setupTray() {
+  traySet = true;
+  try { await desktop.tray.set(trayOptions()); } catch (e) { traySet = false; }
+}
+function trayOptions() {
+  const next = pendingSorted().find(t => t.due && !t.allDay && t.due > Date.now());
+  return {
+    icon: drawIcon(36, true), iconIsTemplate: true, toolTip: next ? `Próximo: ${next.title}, ${fmtDue(next)}` : 'Jarvis',
+    menu: [
+      { label: next ? `Próximo: ${next.title.slice(0, 40)} · ${fmtDue(next)}` : 'Nenhum lembrete marcado', enabled: false },
+      { type: 'separator' },
+      { label: 'Abrir Jarvis', click: () => { desktop.window.show().catch(() => {}); setTimeout(() => cmd.focus(), 200); } },
+      { label: 'Abrir Blender', click: () => { desktop.window.show().catch(() => {}); openBlender(); } },
+      { label: 'Abrir Roblox Studio', click: () => { desktop.window.show().catch(() => {}); openRoblox(); } },
+    ],
+  };
+}
+let trayTimer = null;
+function updateTray() {
+  if (!traySet || !desktop) return;
+  clearTimeout(trayTimer);
+  trayTimer = setTimeout(() => desktop.tray.set(trayOptions()).catch(() => {}), 500);
+}
+async function setupShortcut() {
+  shortcutSet = true;
+  try {
+    const ok = await desktop.globalShortcut.register('Alt+Shift+J', () => { desktop.window.show().catch(() => {}); setTimeout(() => cmd.focus(), 150); });
+    if (!ok) shortcutSet = false;
+  } catch (e) { shortcutSet = false; }
+}
+function sysNotify(body) {
+  if (desktop && desktop.notification && notifOk) desktop.notification.show({ body: body.slice(0, 300) }).catch(() => {});
+}
+async function initDesktop() {
+  desktop = await use('desktop');
+  if (!desktop) return;
+  if (!desktop.fs) {
+    const st = desktop.install ? await desktop.install.state().catch(() => 'unavailable') : 'unavailable';
+    if (st === 'available' || (st === 'installed' && desktop.install.open)) {
+      const b = document.getElementById('installBtn');
+      b.textContent = st === 'installed' ? 'Abrir o app' : 'Instalar como app';
+      document.getElementById('installBanner').classList.remove('hidden');
+      b.onclick = async () => {
+        const r = await (st === 'installed' ? desktop.install.open() : desktop.install.request()).catch(() => 'failed');
+        if (r === 'installed') { document.getElementById('installBanner').querySelector('p').textContent = 'Instalado. Abra o Jarvis pelos seus apps (ou pelo botão).'; b.textContent = 'Abrir o app'; }
+        else if (r === 'failed' || r === 'unavailable') toast('Não deu para instalar agora.');
+      };
+    }
+    setPill('pillPc', 'off', 'Computador');
+    return;
+  }
+  inApp = true;
+  desktop.app.dock.setIcon(drawIcon(256, false)).catch(() => {});
+  desktop.window.setOptions({ width: 1180, height: 780, minWidth: 420, minHeight: 520, backgroundColor: '#05080d' }).catch(() => {});
+  platform = await desktop.os.platform().catch(() => null);
+  await updatePerms();
+  const full = await desktop.permissions.state('full-access').catch(() => null);
+  if (full === 'granted') ensureFull(true);
+}
+
+/* =========================================================
+   Settings
+   ========================================================= */
+const settingsOverlay = document.getElementById('settingsOverlay');
+document.getElementById('settingsBtn').onclick = () => {
+  const s = state.settings;
+  document.getElementById('sName').value = s.name;
+  document.getElementById('sVoice').checked = s.voice;
+  document.getElementById('sSound').checked = s.sound;
+  document.getElementById('sEvAlert').checked = s.evAlert;
+  document.getElementById('sBlender').value = s.blenderPath;
+  document.getElementById('sRoblox').value = s.robloxPath;
+  for (const id of ['findApps', 'openFolder']) document.getElementById(id).disabled = !inApp;
+  if (!inApp) document.getElementById('appsNote').textContent = 'Os programas só funcionam no Jarvis instalado como app.';
+  openOv(settingsOverlay);
+};
+function readSettings() {
+  const s = state.settings;
+  const before = JSON.stringify(s);
+  s.name = document.getElementById('sName').value.trim();
+  s.voice = document.getElementById('sVoice').checked;
+  s.sound = document.getElementById('sSound').checked;
+  s.evAlert = document.getElementById('sEvAlert').checked;
+  s.blenderPath = document.getElementById('sBlender').value.trim();
+  s.robloxPath = document.getElementById('sRoblox').value.trim();
+  if (JSON.stringify(s) !== before) save();
+}
+settingsOverlay.addEventListener('change', readSettings);
+document.getElementById('settingsForm').addEventListener('submit', e => { e.preventDefault(); readSettings(); closeOv(settingsOverlay); });
+document.getElementById('findApps').onclick = async () => {
+  readSettings();
+  if (!await ensureFull()) return;
+  const note = document.getElementById('appsNote');
+  note.textContent = 'Procurando…';
+  const b = await findBlender(), r = await findRoblox();
+  if (b && !state.settings.blenderPath) document.getElementById('sBlender').value = b;
+  if (r && !state.settings.robloxPath) document.getElementById('sRoblox').value = r;
+  readSettings();
+  note.textContent = `Blender: ${b ? 'encontrado' : 'não encontrado'} · Roblox Studio: ${r ? 'encontrado' : platform === 'win32' ? 'não encontrado (vou tentar abrir pelo atalho do sistema)' : 'não encontrado'}.`;
+};
+document.getElementById('openFolder').onclick = () => { closeOv(settingsOverlay); openJarvisFolder(); };
+document.getElementById('testBtn').onclick = () => { closeOv(settingsOverlay); addTask({ title: 'Lembrete de teste', due: Date.now() + 5000 }); toast('Lembrete de teste em 5 segundos…'); };
+
+/* =========================================================
+   Plumbing
+   ========================================================= */
+function openOv(el) { el.classList.add('open'); }
+function closeOv(el) { el.classList.remove('open'); }
+editOverlay.addEventListener('click', e => { if (e.target === editOverlay || e.target.closest('[data-close]')) closeOv(editOverlay); });
+settingsOverlay.addEventListener('click', e => { if (e.target === settingsOverlay) { readSettings(); closeOv(settingsOverlay); } });
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (editOverlay.classList.contains('open')) { e.preventDefault(); closeOv(editOverlay); }
+  else if (settingsOverlay.classList.contains('open')) { e.preventDefault(); readSettings(); closeOv(settingsOverlay); }
+});
+let toastTimer = null;
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg; el.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 3800);
+}
+const statusEl = document.getElementById('status');
+function setStatus(s) { statusEl.textContent = s || 'Tarefas, agenda, Blender e Roblox Studio'; }
+document.getElementById('cmdForm').addEventListener('submit', e => {
+  e.preventDefault();
+  if (dictListening && dictation) { dictation.stop().catch(() => {}); return; }
+  const v = cmd.value; cmd.value = '';
+  handle(v);
+});
+document.getElementById('chips').addEventListener('click', e => { const c = e.target.closest('.chip'); if (c) handle(c.textContent); });
+
+function tick() {
+  const d = new Date();
+  document.getElementById('clock').textContent = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  document.getElementById('date').textContent = cap(d.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }));
+}
+let lastDay = new Date().getDate();
+setInterval(() => {
+  tick();
+  checkDue();
+  if (new Date().getDate() !== lastDay) { lastDay = new Date().getDate(); render(); if (mcp) watchCalendar(); }
+}, 5000);
+setInterval(() => { render(); renderEvents(); }, 60000);
+
+/* =========================================================
+   Start
+   ========================================================= */
+tick();
+render();
+renderEvents();
+state.tasks = state.tasks.filter(t => !t.done || !t.doneAt || Date.now() - t.doneAt < 60 * DAY);
+document.getElementById('audioHint').textContent = 'clique em qualquer lugar para ativar a voz';
+if (!state.onboarded) {
+  say('Olá. Eu sou o Jarvis: cuido dos seus lembretes, da sua agenda e te ajudo no Blender e no Roblox Studio. Como devo te chamar?');
+  awaitingName = true;
+} else {
+  say(`${greeting()}${you()}. Em que posso ajudar?`, false);
+}
+setTimeout(() => checkDue(true), 1500);
+cmd.focus();
+
+(async () => {
+  const [m, s, t, d] = await Promise.all([use('mcp'), use('sample'), use('tts'), use('dictation')]);
+  mcp = m; sample = s; tts = t; dictation = d;
+  if (mcp) { watchCalendar(); } else { calState = 'off'; setPill('pillCal', 'off', 'Agenda'); }
+  renderEvents(); render();
+  if (sample) {
+    setPill('pillAi', 'on', 'Claude');
+    const lim = await sample.limits().catch(() => null);
+    canUseTools = !!(lim && lim.tools);
+  }
+  if (tts) tts.onState(({ state: st }) => orb.classList.toggle('speaking', st === 'speaking' || st === 'starting'));
+  setupDictation();
+  initDesktop();
+  initDb();
+})();
+</script>
+</body>
+</html>
